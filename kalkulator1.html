@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BanSwap Team - Kalkulator iPhone</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+
+body{
+    background:#0b1120;
+    color:white;
+    min-height:100vh;
+    overflow-x:hidden;
+}
+
+body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+
+    background:
+    radial-gradient(circle at 20% 20%,rgba(37,99,235,.25),transparent 30%),
+    radial-gradient(circle at 80% 40%,rgba(168,85,247,.20),transparent 30%),
+    radial-gradient(circle at 50% 80%,rgba(59,130,246,.20),transparent 35%);
+
+    z-index:-1;
+}
+
+.container{
+    max-width:1300px;
+    margin:auto;
+    padding:30px;
+}
+
+.header{
+    text-align:center;
+    margin-bottom:30px;
+}
+
+.header h1{
+    font-size:42px;
+    margin-bottom:10px;
+}
+
+.header p{
+    color:#cbd5e1;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:1fr 380px;
+    gap:30px;
+}
+
+.card{
+
+    background:rgba(17,24,39,.75);
+
+    backdrop-filter:blur(20px);
+
+    border-radius:28px;
+
+    padding:28px;
+
+    border:1px solid rgba(255,255,255,.08);
+
+    box-shadow:
+    0 20px 50px rgba(0,0,0,.25);
+
+}
+
+.side img{
+    width:100%;
+}
+
+label{
+    display:block;
+    margin-top:15px;
+    margin-bottom:6px;
+    font-weight:600;
+}
+
+select,
+input,
+textarea{
+
+    width:100%;
+    padding:15px;
+
+    border:1px solid rgba(255,255,255,.08);
+
+    border-radius:16px;
+
+    background:#111827;
+
+    color:white;
+
+    font-size:15px;
+
+    transition:.2s;
+
+}
+
+select:hover,
+input:hover,
+textarea:hover{
+
+    border-color:#3b82f6;
+
+}
+
+select:focus,
+input:focus,
+textarea:focus{
+
+    outline:none;
+
+    border-color:#2563eb;
+
+    box-shadow:
+    0 0 0 4px rgba(37,99,235,.25);
+
+}
+
+textarea{
+    resize:vertical;
+}
+
+button{
+    width:100%;
+    border:none;
+    cursor:pointer;
+    margin-top:20px;
+    padding:15px;
+    border-radius:14px;
+    font-size:16px;
+    font-weight:700;
+    background:#2563eb;
+    color:white;
+    transition:.2s;
+}
+
+button:hover{
+    transform:translateY(-2px);
+}
+
+.hidden{
+    display:none;
+}
+
+.checkbox-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin-top:10px;
+}
+
+.checkbox-grid label{
+    margin:0;
+    font-weight:400;
+}
+
+.result{
+    display:none;
+    margin-top:25px;
+    text-align:center;
+}
+
+.price{
+
+    font-size:68px;
+
+    font-weight:800;
+
+    color:#29f373;
+
+    text-shadow:
+    0 0 25px rgba(14, 50, 255, 0.35);
+
+}
+
+.notice{
+    color:#cbd5e1;
+    margin-top:10px;
+}
+
+.ref{
+    margin-top:15px;
+    font-weight:bold;
+}
+
+.contact-form{
+    margin-top:30px;
+    text-align:left;
+}
+
+.contact-form h2{
+    margin-bottom:15px;
+}
+
+@media(max-width:1000px){
+
+.grid{
+    grid-template-columns:1fr;
+}
+
+.side{
+    display:none;
+}
+
+.checkbox-grid{
+    grid-template-columns:1fr;
+}
+
+}
+
+.info-box{
+    margin-top:20px;
+    background:rgba(255,255,255,.04);
+    border-radius:20px;
+    padding:20px;
+}
+
+.info-box h3{
+    margin-bottom:15px;
+    text-align:center;
+}
+
+.feature{
+    background:#111827;
+    padding:12px;
+    border-radius:12px;
+    margin-bottom:10px;
+}
+
+.badge{
+
+    display:inline-block;
+
+    padding:8px 14px;
+
+    border-radius:999px;
+
+    background:rgba(37,99,235,.15);
+
+    border:1px solid rgba(37,99,235,.3);
+
+    color:#60a5fa;
+
+    font-size:12px;
+
+    letter-spacing:2px;
+
+    margin-bottom:15px;
+
+}
+
+.header h1{
+
+    font-size:64px;
+
+    font-weight:900;
+
+    margin-bottom:10px;
+
+    letter-spacing:-2px;
+
+}
+
+.logo-link h1{
+    color:white;
+}
+
+.top-buttons{
+    margin-bottom:20px;
+}
+
+.back-btn{
+
+    display:inline-block;
+
+    padding:12px 18px;
+
+    background:#111827;
+
+    border:1px solid rgba(255,255,255,.08);
+
+    border-radius:12px;
+
+    color:white;
+
+    text-decoration:none;
+
+    transition:.2s;
+
+}
+
+.back-btn:hover{
+
+    transform:translateY(-2px);
+
+    border-color:#2563eb;
+
+}
+
+.footer{
+
+    margin-top:50px;
+
+    padding:30px;
+
+    border-top:1px solid rgba(255,255,255,.08);
+
+}
+
+.footer-grid{
+
+    display:grid;
+
+    grid-template-columns:
+    repeat(auto-fit,minmax(220px,1fr));
+
+    gap:25px;
+
+}
+
+.footer h3{
+
+    margin-bottom:12px;
+
+}
+
+.footer p{
+
+    color:#94a3b8;
+
+    margin-bottom:8px;
+
+}
+
+.footer a{
+
+    color:#94a3b8;
+
+    text-decoration:none;
+
+}
+
+.footer a:hover{
+
+    color:white;
+
+}
+
+.contact-btn{
+
+    display:block;
+
+    margin-top:15px;
+
+    text-align:center;
+
+    text-decoration:none;
+
+    color:white;
+
+    background:#2563eb;
+
+    padding:12px;
+
+    border-radius:12px;
+
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="header">
+
+    <span class="badge">
+        PREMIUM APPLE BUYBACK
+    </span>
+
+    <a href="index.html" class="logo-link">
+    <h1>BanSwap Team</h1>
+    </a>
+
+    <p>
+        Odkupujemy iPhone'y w całej Polsce
+    </p>
+
+    <div class="top-buttons">
+
+
+</div>
+</div>
+
+<div class="grid">
+
+<div class="card">
+
+<label>Model iPhone</label>
+
+<select id="model">
+<option>iPhone 11</option>
+<option>iPhone 11 Pro</option>
+<option>iPhone 11 Pro Max</option>
+
+<option>iPhone 12</option>
+<option>iPhone 12 mini</option>
+<option>iPhone 12 Pro</option>
+<option>iPhone 12 Pro Max</option>
+
+<option>iPhone 13</option>
+<option>iPhone 13 mini</option>
+<option>iPhone 13 Pro</option>
+<option>iPhone 13 Pro Max</option>
+
+<option>iPhone 14</option>
+<option>iPhone 14 Plus</option>
+<option>iPhone 14 Pro</option>
+<option>iPhone 14 Pro Max</option>
+
+<option>iPhone 15</option>
+<option>iPhone 15 Plus</option>
+<option>iPhone 15 Pro</option>
+<option>iPhone 15 Pro Max</option>
+
+<option>iPhone 16</option>
+<option>iPhone 16 Plus</option>
+<option>iPhone 16 Pro</option>
+<option>iPhone 16 Pro Max</option>
+</select>
+
+<label>Pamięć</label>
+<select id="storage"></select>
+
+<label>Kondycja baterii (%)</label>
+<input type="number" id="battery" value="90" min="50" max="100">
+
+<label>Stan wizualny</label>
+
+<select id="condition">
+<option value="new">Jak nowy</option>
+<option value="verygood">Bardzo dobry</option>
+<option value="good">Dobry</option>
+<option value="average">Średni</option>
+<option value="bad">Mocno zużyty</option>
+</select>
+<label>Czy telefon jest uszkodzony?</label>
+
+<select id="damaged" onchange="toggleDamage()">
+    <option value="no">Nie</option>
+    <option value="yes">Tak</option>
+</select>
+
+<div id="damageBox" class="hidden">
+
+    <div class="checkbox-grid">
+
+        <label><input type="checkbox" id="crackedScreen"> Rozbity ekran</label>
+
+        <label><input type="checkbox" id="screenScratches"> Rysy na ekranie</label>
+
+        <label><input type="checkbox" id="backGlass"> Uszkodzony tył</label>
+
+        <label><input type="checkbox" id="frameDamage"> Wgnieciona ramka</label>
+
+        <label><input type="checkbox" id="faceIdBroken"> Face ID nie działa</label>
+
+        <label><input type="checkbox" id="trueToneBroken"> True Tone nie działa</label>
+
+        <label><input type="checkbox" id="cameraBroken"> Aparat nie działa</label>
+
+        <label><input type="checkbox" id="speakerBroken"> Głośnik nie działa</label>
+
+        <label><input type="checkbox" id="microphoneBroken"> Mikrofon nie działa</label>
+
+        <label><input type="checkbox" id="chargingBroken"> Problem z ładowaniem</label>
+
+        <label><input type="checkbox" id="pixelsBroken"> Martwe piksele</label>
+
+        <label><input type="checkbox" id="waterDamage"> Zalany</label>
+
+        <label><input type="checkbox" id="deadPhone"> Nie włącza się</label>
+
+        <label><input type="checkbox" id="bootloop"> Bootloop</label>
+
+    </div>
+
+    <label>Inne uszkodzenie</label>
+
+    <textarea
+        id="otherDamage"
+        placeholder="Opisz uszkodzenie..."></textarea>
+
+</div>
+
+<label>Czy telefon był naprawiany?</label>
+
+<select id="repaired" onchange="toggleRepair()">
+    <option value="no">Nie</option>
+    <option value="yes">Tak</option>
+</select>
+
+<div id="repairBox" class="hidden">
+
+    <div class="checkbox-grid">
+
+        <label><input type="checkbox" id="screenReplaced"> Wymieniony ekran</label>
+
+        <label><input type="checkbox" id="batteryReplaced"> Wymieniona bateria</label>
+
+        <label><input type="checkbox" id="cameraReplaced"> Wymieniony aparat</label>
+
+        <label><input type="checkbox" id="backReplaced"> Wymieniona tylna szybka</label>
+
+        <label><input type="checkbox" id="housingReplaced"> Wymieniona obudowa</label>
+
+        <label><input type="checkbox" id="portReplaced"> Wymieniony port ładowania</label>
+
+    </div>
+
+    <label>Inna wymieniona część</label>
+
+    <input
+        type="text"
+        id="otherRepair"
+        placeholder="Np. taśma Face ID">
+
+</div>
+
+<label>Pudełko</label>
+
+<select id="box">
+    <option value="yes">Tak</option>
+    <option value="no">Nie</option>
+</select>
+
+<label>Kabel</label>
+
+<select id="cable">
+    <option value="yes">Tak</option>
+    <option value="no">Nie</option>
+</select>
+
+<label>Dowód zakupu</label>
+
+<select id="invoice">
+    <option value="yes">Tak</option>
+    <option value="no">Nie</option>
+</select>
+
+<button onclick="calculatePrice()">
+    Wyceń telefon
+</button>
+
+
+<div class="result" id="result">
+
+    <h2>Szacowana wartość urządzenia</h2>
+
+    <div class="price" id="price">
+        0 zł
+    </div>
+
+    <div class="notice">
+        Wycena została wygenerowana automatycznie.
+    </div>
+
+    <div class="notice">
+        Ostateczna cena może różnić się po oględzinach urządzenia
+        oraz weryfikacji jego stanu technicznego.
+    </div>
+
+    <div class="ref" id="reference">
+        BS-000000
+    </div>
+
+    <div class="contact-form">
+
+        <h2>Formularz kontaktowy</h2>
+
+        <label>Imię</label>
+        <input type="text">
+
+        <label>Telefon</label>
+        <input type="text">
+
+        <label>E-mail</label>
+        <input type="email">
+
+        <label>Dodatkowe informacje</label>
+        <textarea></textarea>
+
+        <button>
+            Wyślij zgłoszenie
+        </button>
+        
+    </div>
+
+</div>
+
+</div>
+
+<div class="card side">
+
+    <img src="iphone-15-pro.png" alt="iPhone">
+<div class="info-box">
+
+    <h3>Dlaczego BanSwap Team?</h3>
+
+    <div class="feature">
+        ⚡ Natychmiastowa wycena
+    </div>
+
+    <div class="feature">
+        📱 Skupujemy wszystkie iPhone'y
+    </div>
+
+    <div class="feature">
+        🔒 Bezpieczna transakcja
+    </div>
+
+    <div class="feature">
+        💰 Uczciwa wycena
+    </div>
+
+    <div class="feature">
+        🚚 Możliwość wysyłki
+    </div>
+
+    <div class="stats">
+
+    <div class="stat">
+        <h2>500+</h2>
+        <p>Odkupionych telefonów</p>
+    </div>
+
+    <div class="stat">
+        <h2>24h</h2>
+        <p>Średni czas odpowiedzi</p>
+    </div>
+
+    <div class="info-box">
+
+    <h3>Masz pytania?</h3>
+
+    <p>
+        Skontaktuj się z nami przez formularz,
+        e-mail lub media społecznościowe.
+    </p>
+
+    <a href="index.html" class="contact-btn">
+        Przejdź na stronę główną
+    </a>
+
+</div>
+
+</div>
+
+</div>
+</div>
+
+</div>
+
+<script>
+
+const storageOptions = {
+
+"iPhone 11":[64,128,256],
+"iPhone 11 Pro":[64,256,512],
+"iPhone 11 Pro Max":[64,256,512],
+
+"iPhone 12":[64,128,256],
+"iPhone 12 mini":[64,128,256],
+"iPhone 12 Pro":[128,256,512],
+"iPhone 12 Pro Max":[128,256,512],
+
+"iPhone 13":[128,256,512],
+"iPhone 13 mini":[128,256,512],
+"iPhone 13 Pro":[128,256,512,1024],
+"iPhone 13 Pro Max":[128,256,512,1024],
+
+"iPhone 14":[128,256,512],
+"iPhone 14 Plus":[128,256,512],
+"iPhone 14 Pro":[128,256,512,1024],
+"iPhone 14 Pro Max":[128,256,512,1024],
+
+"iPhone 15":[128,256,512],
+"iPhone 15 Plus":[128,256,512],
+"iPhone 15 Pro":[128,256,512,1024],
+"iPhone 15 Pro Max":[256,512,1024],
+
+"iPhone 16":[128,256,512],
+"iPhone 16 Plus":[128,256,512],
+"iPhone 16 Pro":[128,256,512,1024],
+"iPhone 16 Pro Max":[256,512,1024]
+
+};
+
+const basePrices = {
+
+"iPhone 11": {
+64:900,
+128:1000,
+256:1100
+},
+
+"iPhone 11 Pro": {
+64:1200,
+256:1400,
+512:1550
+},
+
+"iPhone 11 Pro Max": {
+64:1450,
+256:1650,
+512:1800
+},
+
+"iPhone 12": {
+64:1350,
+128:1450,
+256:1600
+},
+
+"iPhone 12 mini": {
+64:1300,
+128:1400,
+256:1500
+},
+
+"iPhone 12 Pro": {
+128:1800,
+256:1950,
+512:2200
+},
+
+"iPhone 12 Pro Max": {
+128:2200,
+256:2400,
+512:2600
+},
+
+"iPhone 13": {
+128:1900,
+256:2100,
+512:2400
+},
+
+"iPhone 13 mini": {
+128:1800,
+256:2000,
+512:2300
+},
+
+"iPhone 13 Pro": {
+128:2600,
+256:2800,
+512:3100,
+1024:3400
+},
+
+"iPhone 13 Pro Max": {
+128:2900,
+256:3200,
+512:3500,
+1024:3800
+},
+
+"iPhone 14": {
+128:2600,
+256:2800,
+512:3100
+},
+
+"iPhone 14 Plus": {
+128:3000,
+256:3300,
+512:3600
+},
+
+"iPhone 14 Pro": {
+128:3500,
+256:3800,
+512:4200,
+1024:4600
+},
+
+"iPhone 14 Pro Max": {
+128:3900,
+256:4300,
+512:4700,
+1024:5200
+},
+
+"iPhone 15": {
+128:3400,
+256:3700,
+512:4100
+},
+
+"iPhone 15 Plus": {
+128:3800,
+256:4100,
+512:4500
+},
+
+"iPhone 15 Pro": {
+128:4500,
+256:4900,
+512:5400,
+1024:5900
+},
+
+"iPhone 15 Pro Max": {
+256:5300,
+512:5800,
+1024:6400
+},
+
+"iPhone 16": {
+128:4300,
+256:4700,
+512:5200
+},
+
+"iPhone 16 Plus": {
+128:4900,
+256:5300,
+512:5800
+},
+
+"iPhone 16 Pro": {
+128:6000,
+256:6500,
+512:7000,
+1024:7600
+},
+
+"iPhone 16 Pro Max": {
+256:7400,
+512:8000,
+1024:8700
+}
+
+};
+
+const modelSelect =
+document.getElementById("model");
+
+const storageSelect =
+document.getElementById("storage");
+
+function updateStorage(){
+
+const model =
+modelSelect.value;
+
+storageSelect.innerHTML = "";
+
+storageOptions[model].forEach(size => {
+
+const option =
+document.createElement("option");
+
+option.value = size;
+
+option.textContent =
+size + " GB";
+
+storageSelect.appendChild(option);
+
+});
+
+}
+
+updateStorage();
+
+modelSelect.addEventListener(
+"change",
+updateStorage
+);
+
+function toggleDamage(){
+
+const box =
+document.getElementById("damageBox");
+
+box.classList.toggle(
+"hidden",
+document.getElementById("damaged").value !== "yes"
+);
+
+}
+
+function toggleRepair(){
+
+const box =
+document.getElementById("repairBox");
+
+box.classList.toggle(
+"hidden",
+document.getElementById("repaired").value !== "yes"
+);
+
+}
+
+function calculatePrice(){
+
+const model =
+document.getElementById("model").value;
+
+const storage =
+document.getElementById("storage").value;
+
+let price =
+basePrices[model][storage];
+
+const battery =
+parseInt(
+document.getElementById("battery").value
+);
+
+if(battery < 70){
+
+price -= 600;
+
+}else if(battery < 80){
+
+price -= 400;
+
+}else if(battery < 85){
+
+price -= 250;
+
+}else if(battery < 90){
+
+price -= 100;
+
+}
+
+const condition =
+document.getElementById("condition").value;
+
+switch(condition){
+
+case "new":
+price += 200;
+break;
+
+case "verygood":
+price += 100;
+break;
+
+case "good":
+break;
+
+case "average":
+price -= 250;
+break;
+
+case "bad":
+price -= 600;
+break;
+
+}
+
+if(document.getElementById("crackedScreen").checked)
+price -= 500;
+
+if(document.getElementById("screenScratches").checked)
+price -= 100;
+
+if(document.getElementById("backGlass").checked)
+price -= 200;
+
+if(document.getElementById("frameDamage").checked)
+price -= 150;
+
+if(document.getElementById("faceIdBroken").checked)
+price -= 400;
+
+if(document.getElementById("trueToneBroken").checked)
+price -= 150;
+
+if(document.getElementById("cameraBroken").checked)
+price -= 300;
+
+if(document.getElementById("speakerBroken").checked)
+price -= 150;
+
+if(document.getElementById("microphoneBroken").checked)
+price -= 150;
+
+if(document.getElementById("chargingBroken").checked)
+price -= 250;
+
+if(document.getElementById("pixelsBroken").checked)
+price -= 200;
+
+if(document.getElementById("waterDamage").checked)
+price -= 600;
+
+if(document.getElementById("deadPhone").checked)
+price -= 1000;
+
+if(document.getElementById("bootloop").checked)
+price -= 500;
+
+if(document.getElementById("screenReplaced").checked)
+price -= 250;
+
+if(document.getElementById("batteryReplaced").checked)
+price -= 150;
+
+if(document.getElementById("cameraReplaced").checked)
+price -= 150;
+
+if(document.getElementById("backReplaced").checked)
+price -= 100;
+
+if(document.getElementById("housingReplaced").checked)
+price -= 100;
+
+if(document.getElementById("portReplaced").checked)
+price -= 100;
+
+if(document.getElementById("box").value === "yes")
+price += 50;
+
+if(document.getElementById("cable").value === "yes")
+price += 20;
+
+if(document.getElementById("invoice").value === "yes")
+price += 50;
+
+if(price < 100)
+price = 100;
+
+const ref =
+"BS-" +
+Math.floor(
+100000 + Math.random() * 900000
+);
+
+document.getElementById("price")
+.innerHTML =
+price.toLocaleString("pl-PL") + " zł";
+
+document.getElementById("reference")
+.innerHTML =
+"Numer wyceny: " + ref;
+
+document.getElementById("result")
+.style.display = "block";
+
+document.getElementById("result")
+.scrollIntoView({
+behavior:"smooth"
+});
+
+}
+
+</script>
+<footer class="footer">
+
+    <div class="footer-grid">
+
+        <div>
+
+            <h3>BanSwap Team</h3>
+
+            <p>
+                Skup i wycena urządzeń Apple.
+            </p>
+
+        </div>
+
+        <div>
+
+            <h3>Kontakt</h3>
+
+            <p>📧 EMAIL_TUTAJ</p>
+
+            <p>📱 TELEFON_TUTAJ</p>
+
+        </div>
+
+        <div>
+
+            <h3>Social Media</h3>
+
+            <p>
+                <a href="#">Instagram</a>
+            </p>
+
+            <p>
+                <a href="#">Facebook</a>
+            </p>
+
+            <p>
+                <a href="#">TikTok</a>
+            </p>
+
+            <p>
+                <a href="#">Discord</a>
+            </p>
+
+        </div>
+
+    </div>
+
+</footer>
+</body>
+</html>
