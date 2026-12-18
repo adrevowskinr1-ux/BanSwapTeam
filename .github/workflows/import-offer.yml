@@ -1,0 +1,72 @@
+# Uruchamiane z panelu admina: pobiera dane i zdjęcia z ogłoszenia OLX / Allegro Lokalnie
+# i zapisuje je w imports/<id>.json oraz uploads/listings/<id>/.
+name: Import ogłoszenia
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Link do ogłoszenia (OLX / Allegro Lokalnie)
+        required: true
+      id:
+        description: ID ogłoszenia w panelu
+        required: true
+      dry_run:
+        description: Tryb testowy (tylko sprawdź, nic nie zapisuj)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-offer-${{ inputs.id }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Przygotuj zmniejszanie zdjęć
+        run: python -m pip install --quiet --disable-pip-version-check pillow || echo "Bez Pillow - zdjęcia zostaną zapisane bez zmniejszania"
+
+      - name: Pobierz ogłoszenie
+        env:
+          OFFER_URL: ${{ inputs.url }}
+          OFFER_ID: ${{ inputs.id }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python .github/scripts/import_offer.py "$OFFER_URL" "$OFFER_ID" --dry-run
+          else
+            python .github/scripts/import_offer.py "$OFFER_URL" "$OFFER_ID"
+          fi
+
+      - name: Zapisz wynik w repozytorium
+        if: ${{ !inputs.dry_run }}
+        env:
+          OFFER_ID: ${{ inputs.id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Brak zmian do zapisania"
+            exit 0
+          fi
+          git commit --quiet -m "Import ogłoszenia $OFFER_ID"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase --quiet origin "$GITHUB_REF_NAME" && git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            sleep $((i * 3))
+          done
+          echo "Nie udało się zapisać wyniku importu"
+          exit 1

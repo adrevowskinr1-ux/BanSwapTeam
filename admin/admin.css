@@ -287,3 +287,18 @@ details.panel > .pbody{padding:0 24px 24px}
 .img-field .preview-hero img{max-height:96px;max-width:96px}
 .muted-2{color:var(--muted-2)}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+
+/* Import z OLX / Allegro Lokalnie */
+.url-row{display:flex;gap:8px}
+.url-row .input{flex:1;min-width:0}
+.url-row .btn{flex:none}
+.spinner.sm{display:inline-block;flex:none;vertical-align:middle}
+.imp{display:flex;gap:12px;align-items:flex-start;margin-top:10px;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45}
+.imp small{display:block;color:var(--muted);margin-top:3px;font-size:13px}
+.imp.run{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3)}
+.imp.run .spinner{margin-top:2px}
+.imp.ok{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.28);color:#d1fae5}
+.imp.ok > svg{width:20px;height:20px;color:var(--green);flex:none;margin-top:1px}
+.imp.err{display:block;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);color:#fecaca}
+.imp a{color:#93c5fd}
+@media (max-width:520px){.url-row{flex-direction:column}}

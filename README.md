@@ -35,10 +35,20 @@ Przy pierwszym logowaniu na danym urządzeniu panel prosi o token GitHub:
 
 1. https://github.com/settings/personal-access-tokens/new (token „fine-grained”).
 2. Repository access → *Only select repositories* → `BanSwapTeam`.
-3. Permissions → `Contents: Read and write` (opcjonalnie `Pages: Read-only`, żeby panel pokazywał postęp publikacji).
+3. Permissions → `Contents: Read and write` i `Actions: Read and write` (automatyczny import z OLX/Allegro),
+   opcjonalnie `Pages: Read-only`, żeby panel pokazywał postęp publikacji.
 4. Wklej token w panelu i ustal hasło. Token jest szyfrowany tym hasłem i zostaje tylko w tej przeglądarce.
 
 Kolejne logowania na tym urządzeniu wymagają już tylko hasła.
+
+### Import ogłoszenia z linku
+
+W edytorze ogłoszenia wystarczy wkleić link do oferty z OLX albo Allegro Lokalnie.
+Panel uruchamia workflow `.github/workflows/import-offer.yml` (GitHub Actions), który skryptem
+`.github/scripts/import_offer.py` pobiera tytuł, cenę, model, pamięć, kolor, stan, baterię,
+miasto, opis i zdjęcia, zapisuje je w `imports/<id>.json` i `uploads/listings/<id>/`,
+a panel wypełnia nimi formularz. Wypełniane jest tylko to, co jest podane w ogłoszeniu.
+Niezapisane importy są automatycznie sprzątane po 3 dniach.
 
 ### Edycja plików lokalnie
 

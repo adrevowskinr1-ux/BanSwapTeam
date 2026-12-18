@@ -43,6 +43,7 @@
   const CATEGORIES = ['iPhone', 'Android', 'Tablet', 'Smartwatch', 'Akcesoria', 'Inne'];
   const CONDITIONS = ['Nowy', 'Jak nowy', 'Bardzo dobry', 'Dobry', 'Średni', 'Uszkodzony'];
   const STATUSES = [['active', 'Dostępne'], ['reserved', 'Zarezerwowane'], ['sold', 'Sprzedane'], ['hidden', 'Ukryte']];
+  const IMPORT_WORKFLOW = 'import-offer.yml';
   const PLATFORM_OPTS = [['olx', 'OLX'], ['allegro-lokalnie', 'Allegro Lokalnie'], ['allegro', 'Allegro'], ['other', 'Inna strona']];
 
   function detectRepo() {
@@ -429,7 +430,7 @@
         '<li>Otwórz <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nowy token (fine-grained)</a> i zaloguj się na swoje konto.</li>' +
         '<li>Nazwa: np. <code>Panel BanSwap</code>, ważność (Expiration): np. 1 rok.</li>' +
         '<li><b>Repository access</b>: <i>Only select repositories</i> → <code>' + esc(S.repo.repo) + '</code>.</li>' +
-        '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i>. Opcjonalnie <code>Pages</code> → <i>Read-only</i>, żeby panel pokazywał postęp publikacji.</li>' +
+        '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i> oraz <code>Actions</code> → <i>Read and write</i> (automatyczne pobieranie danych z OLX/Allegro). Opcjonalnie <code>Pages</code> → <i>Read-only</i>, żeby panel pokazywał postęp publikacji.</li>' +
         '<li>Kliknij <b>Generate token</b>, skopiuj go i wklej poniżej.</li>' +
       '</ol>' +
       (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
@@ -930,8 +931,8 @@
       '</div>' +
       '<div class="panel"><h2>Jak dodać telefon na sprzedaż?</h2><ol class="login-steps" style="margin:0">' +
         '<li>Wystaw telefon na OLX lub Allegro Lokalnie i skopiuj link do ogłoszenia.</li>' +
-        '<li>Wejdź w <a href="#/ogloszenia/nowe">Ogłoszenia → Dodaj ogłoszenie</a> i wklej link. Serwis rozpozna się sam.</li>' +
-        '<li>Dodaj zdjęcia, cenę i opis, a potem kliknij „Zapisz i opublikuj”.</li>' +
+        '<li>Wejdź w <a href="#/ogloszenia/nowe">Ogłoszenia → Dodaj ogłoszenie</a> i wklej link. Zdjęcia, cena, model, pamięć, kolor, stan i opis pobiorą się same.</li>' +
+        '<li>Sprawdź dane, popraw, jeśli trzeba, i kliknij „Zapisz i opublikuj”.</li>' +
         '<li>Gdy telefon się sprzeda, zmień status na „Sprzedane” na liście ogłoszeń.</li>' +
       '</ol></div>');
     loadCommits();
@@ -1087,7 +1088,7 @@
     }
     const now = new Date().toISOString();
     const d = existing ? clone(existing) : {
-      title: '', price: '', oldPrice: '', category: 'iPhone', model: '', storage: '', color: '', condition: 'Bardzo dobry',
+      title: '', price: '', oldPrice: '', category: 'iPhone', model: '', storage: '', color: '', condition: '',
       battery: '', warranty: '', location: '', description: '', features: '', platform: 'olx', url: '',
       status: 'active', featured: false, images: []
     };
@@ -1098,7 +1099,8 @@
     const E = {
       d, isNew, dirty: !!isCopy, saved: false, platformManual: !!existing,
       images: (d.images || []).map(p => ({ path: p, url: assetUrl(p) })),
-      origImages: existing && !isCopy ? (existing.images || []).slice() : []
+      origImages: existing && !isCopy ? (existing.images || []).slice() : [],
+      importing: false, importFile: null, importedImages: new Set()
     };
     S.guard = () => E.dirty && !E.saved;
 
@@ -1117,8 +1119,10 @@
         '<div>' +
           '<div class="panel"><h2>Oferta w serwisie sprzedażowym</h2>' +
             '<div class="field"><label for="e_url">Link do ogłoszenia na OLX / Allegro Lokalnie</label>' +
-              '<input class="input" id="e_url" data-f="url" type="url" inputmode="url" placeholder="https://www.olx.pl/d/oferta/…" value="' + val('url') + '">' +
-              '<div class="platform-detect" id="pDetect"></div></div>' +
+              '<div class="url-row"><input class="input" id="e_url" data-f="url" type="url" inputmode="url" placeholder="https://www.olx.pl/d/oferta/…" value="' + val('url') + '">' +
+              '<button class="btn btn-sm" type="button" id="impBtn">' + icon('sparkles') + 'Pobierz dane</button></div>' +
+              '<div class="platform-detect" id="pDetect"></div><div id="impBox"></div>' +
+              '<div class="help" style="margin-top:8px">Wklej link, a panel sam pobierze zdjęcia, cenę, model, pamięć, kolor, stan, baterię i opis.</div></div>' +
             '<div class="field"><span class="label">Serwis</span><div class="seg" id="pSeg">' + PLATFORM_OPTS.map(x =>
               '<label><input type="radio" name="platform" value="' + x[0] + '"' + (d.platform === x[0] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') + '</div></div>' +
           '</div>' +
@@ -1217,6 +1221,121 @@
       renderImages();
     }
 
+    /* --- Import danych z OLX / Allegro Lokalnie (przez GitHub Actions) --- */
+    const IMPORT_FIELDS = [['title', 'tytuł'], ['price', 'cena'], ['model', 'model'], ['storage', 'pamięć'], ['color', 'kolor'],
+      ['condition', 'stan'], ['battery', 'bateria'], ['category', 'kategoria'], ['location', 'lokalizacja'], ['description', 'opis']];
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const alive = () => document.body.contains(form);
+    function impMsg(type, html) { $('#impBox').innerHTML = html ? '<div class="imp ' + type + '">' + html + '</div>' : ''; }
+    function impBtn(on) {
+      const b = $('#impBtn');
+      if (!b) return;
+      b.disabled = on;
+      b.innerHTML = on ? '<span class="spinner sm"></span>Pobieram…' : icon('sparkles') + 'Pobierz dane';
+    }
+    function importError(e) {
+      if (e.status === 403) {
+        return 'Token nie ma uprawnienia do uruchamiania importu. Otwórz <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">swoje tokeny na GitHubie</a>, ' +
+          'kliknij token panelu → <b>Edit</b> i w Permissions dodaj <b>Actions: Read and write</b>. Potem kliknij „Pobierz dane” jeszcze raz.';
+      }
+      if (e.status === 404) return 'W repozytorium nie ma jeszcze mechanizmu importu. Opublikuj najnowszą wersję strony.';
+      return esc(e.message || String(e)) + (e.runUrl ? ' <a href="' + esc(e.runUrl) + '" target="_blank" rel="noopener">Szczegóły</a>' : '') +
+        '<br>Możesz uzupełnić dane ręcznie.';
+    }
+    function applyImport(x) {
+      const filled = [];
+      IMPORT_FIELDS.forEach(([k, label]) => {
+        if (x[k] === undefined || x[k] === null || x[k] === '') return;
+        d[k] = x[k];
+        const el = form.querySelector('[data-f="' + k + '"]');
+        if (el) {
+          if (el.tagName === 'SELECT' && !Array.from(el.options).some(o => o.value === String(x[k]))) el.add(new Option(x[k], x[k]));
+          el.value = x[k];
+        }
+        filled.push(label);
+      });
+      if (x.url && BS.safeUrl(x.url)) { d.url = x.url; $('#e_url').value = x.url; }
+      if (x.platform) {
+        d.platform = x.platform;
+        E.platformManual = true;
+        const r = form.querySelector('input[name="platform"][value="' + x.platform + '"]');
+        if (r) r.checked = true;
+      }
+      const imgs = (x.images || []).filter(p => !E.images.some(im => im.path === p));
+      imgs.forEach(p => { E.images.push({ path: p, url: assetUrl(p) }); E.importedImages.add(p); });
+      E.dirty = true;
+      detect();
+      renderImages();
+      const missing = IMPORT_FIELDS.filter(f => ['condition', 'battery', 'color', 'storage'].includes(f[0]) && filled.indexOf(f[1]) < 0).map(f => f[1]);
+      impMsg('ok', icon('checkCircle') + '<div><b>Pobrano: ' + filled.join(', ') + (imgs.length ? ', zdjęcia (' + imgs.length + ')' : '') + '.</b><small>' +
+        (missing.length ? 'W ogłoszeniu nie było jasno podane: ' + missing.join(', ') + '. Uzupełnij, jeśli chcesz. ' : '') +
+        (x.warning ? esc(x.warning) + ' ' : '') + 'Sprawdź dane i kliknij „Zapisz i opublikuj”.</small></div>');
+    }
+    async function startImport(auto) {
+      if (E.importing) return;
+      const url = String(d.url || '').trim();
+      const p = BS.detectPlatform(url);
+      if (!BS.safeUrl(url) || p === 'other') {
+        if (!auto) impMsg('err', 'Wklej link do ogłoszenia z OLX lub Allegro Lokalnie.');
+        return;
+      }
+      E.importing = true;
+      impBtn(true);
+      const started = Date.now();
+      impMsg('run', '<span class="spinner sm"></span><div><b>Pobieram dane i zdjęcia z ' + esc(BS.platform(p).label) + '…</b>' +
+        '<small>Zwykle trwa to 30–60 sekund. Nie zamykaj tej strony. <span id="impT"></span></small></div>');
+      const tick = setInterval(() => { const t = document.getElementById('impT'); if (t) t.textContent = Math.round((Date.now() - started) / 1000) + ' s'; }, 1000);
+      const path = 'imports/' + d.id + '.json';
+      const runsPath = R() + '/actions/workflows/' + IMPORT_WORKFLOW + '/runs?per_page=5';
+      try {
+        const prev = await readJSON(path);
+        let lastRun = 0;
+        try {
+          const r = await gh(runsPath);
+          ((r && r.workflow_runs) || []).forEach(x => { if (x.id > lastRun) lastRun = x.id; });
+        } catch (e) { if (e instanceof AuthError) throw e; }
+        await gh(R() + '/actions/workflows/' + IMPORT_WORKFLOW + '/dispatches', { method: 'POST', body: { ref: S.repo.branch, inputs: { url, id: d.id } } });
+        let result = null;
+        while (!result) {
+          if (Date.now() - started > 240000) throw new Error('Import trwa zbyt długo. Spróbuj ponownie za chwilę.');
+          await sleep(4000);
+          if (!alive()) return;
+          const r = await readJSON(path);
+          if (r && (!prev || r.sha !== prev.sha)) { result = r; break; }
+          let failed = null;
+          try {
+            const runs = await gh(runsPath);
+            const run = ((runs && runs.workflow_runs) || []).find(x => x.id > lastRun);
+            if (run && run.status === 'completed' && run.conclusion !== 'success') failed = run;
+          } catch (e) { if (e instanceof AuthError) throw e; }
+          if (failed) {
+            const again = await readJSON(path);
+            if (again && (!prev || again.sha !== prev.sha)) { result = again; break; }
+            const err = new Error('Import nie powiódł się.');
+            err.runUrl = failed.html_url;
+            throw err;
+          }
+        }
+        if (!alive()) return;
+        E.importFile = path;
+        if (result.data.status !== 'ok') throw new Error(result.data.message || 'Import nie powiódł się.');
+        applyImport(result.data.data || {});
+      } catch (e) {
+        if (e instanceof AuthError) { handleError(e); return; }
+        if (alive()) impMsg('err', importError(e));
+      } finally {
+        clearInterval(tick);
+        E.importing = false;
+        if (alive()) impBtn(false);
+      }
+    }
+    $('#impBtn').addEventListener('click', () => startImport(false));
+    $('#e_url').addEventListener('paste', () => setTimeout(() => {
+      d.url = $('#e_url').value.trim();
+      detect();
+      if (!String(d.title || '').trim() && !E.images.length) startImport(true);
+    }, 30));
+
     form.addEventListener('input', e => {
       const k = e.target.dataset.f;
       if (!k) return;
@@ -1262,13 +1381,15 @@
         if (!(await confirmDialog('Usunąć ogłoszenie?', '„' + d.title + '” zniknie ze strony razem ze zdjęciami. Ogłoszenie na OLX/Allegro zostaje bez zmian.', 'Usuń', true))) return;
         const data = clone(S.data.listings);
         data.items = data.items.filter(x => x.id !== d.id);
-        const files = unusedImages(E.origImages, d.id, data).map(p => ({ path: p, remove: true }));
+        const files = unusedImages(E.origImages.concat(Array.from(E.importedImages)), d.id, data).map(p => ({ path: p, remove: true }));
+        if (E.importFile) files.push({ path: E.importFile, remove: true });
         if (await saveListings(data, 'Panel: usunięto „' + d.title + '”', files)) { E.saved = true; location.hash = '#/ogloszenia'; }
       });
     }
 
     form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (E.importing) { toast('Poczekaj chwilę, aż skończy się pobieranie danych z ogłoszenia'); return; }
       const errs = [];
       d.title = String(d.title || '').trim();
       d.url = String(d.url || '').trim();
@@ -1310,6 +1431,8 @@
       const idx = data.items.findIndex(x => x.id === item.id);
       if (idx >= 0) data.items[idx] = item; else data.items.unshift(item);
       unusedImages(E.origImages.filter(p => !item.images.includes(p)), item.id, data).forEach(p => files.push({ path: p, remove: true }));
+      E.importedImages.forEach(p => { if (!item.images.includes(p)) files.push({ path: p, remove: true }); });
+      if (E.importFile) files.push({ path: E.importFile, remove: true });
 
       const ok = await saveListings(data, 'Panel: ' + (idx >= 0 ? 'edycja' : 'nowe ogłoszenie') + ' „' + item.title + '”', files);
       if (ok) {
@@ -1622,7 +1745,7 @@
           '<div class="form-grid"><div class="field"><label for="pN1">Nowe hasło</label><input class="input" id="pN1" type="password" autocomplete="new-password"></div>' +
           '<div class="field"><label for="pN2">Powtórz nowe hasło</label><input class="input" id="pN2" type="password" autocomplete="new-password"></div></div>' +
           '<div id="pwMsg"></div><button class="btn" type="submit">' + icon('lock') + 'Zmień hasło</button></form></div>' +
-        '<div class="panel"><h2>Nowy token GitHub</h2><p class="help">Gdy token wygaśnie albo chcesz go zmienić. Utwórz nowy na <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#93c5fd">GitHubie</a> (Contents: Read and write).</p><form id="tkForm">' +
+        '<div class="panel"><h2>Nowy token GitHub</h2><p class="help">Gdy token wygaśnie albo chcesz go zmienić. Utwórz nowy na <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#93c5fd">GitHubie</a> (Contents: Read and write, Actions: Read and write).</p><form id="tkForm">' +
           '<div class="field"><label for="tNew">Nowy token</label><input class="input mono" id="tNew" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>' +
           '<div class="field"><label for="tPw">Obecne hasło do panelu</label><input class="input" id="tPw" type="password" autocomplete="current-password"></div>' +
           '<div id="tkMsg"></div><button class="btn" type="submit">Zapisz token</button></form></div>' +
