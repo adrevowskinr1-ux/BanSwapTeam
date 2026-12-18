@@ -702,6 +702,10 @@
     } else if (el.hasAttribute('data-rerender')) {
       rerender();
     }
+    if (doc === 'calculator') {
+      const bp = document.getElementById('batPreview');
+      if (bp) bp.innerHTML = batPreviewHtml();
+    }
     const sum = el.closest('.list-item');
     if (sum && el.dataset.sum !== undefined) {
       const t = sum.querySelector('.li-title');
@@ -1831,7 +1835,11 @@
   function calcGroups() {
     const C = S.data.calculator;
     const f = fields('calculator');
-    const unitSel = (p, cur) => '<select class="select unit" data-bind="' + p + '" aria-label="Jednostka"><option value="zl"' + (cur !== 'pct' ? ' selected' : '') + '>zł</option><option value="pct"' + (cur === 'pct' ? ' selected' : '') + '>%</option></select>';
+    const unitSel = (p, cur) => '<select class="select unit" data-bind="' + p + '" data-rerender aria-label="Jednostka"><option value="zl"' + (cur !== 'pct' ? ' selected' : '') + '>zł</option><option value="pct"' + (cur === 'pct' ? ' selected' : '') + '>% ceny</option></select>';
+    const limits = (OP, o) => o.unit === 'pct'
+      ? '<div class="lim"><input class="input" type="number" min="0" step="10" data-type="number" data-bind="' + OP + '.min" value="' + esc(o.min == null ? '' : o.min) + '" placeholder="min" title="Co najmniej (zł)" aria-label="Co najmniej zł">' +
+        '<span>–</span><input class="input" type="number" min="0" step="10" data-type="number" data-bind="' + OP + '.max" value="' + esc(o.max == null ? '' : o.max) + '" placeholder="max" title="Najwyżej (zł)" aria-label="Najwyżej zł"></div>'
+      : '<span class="muted-2">—</span>';
     return '<div class="panel" style="padding:18px 20px"><p class="help" style="margin:0">Każda sekcja to jedno pytanie w kalkulatorze. ' +
         '<b>Zmiana ceny</b>: liczba dodatnia podnosi cenę, ujemna obniża (np. <span class="mono">-500</span>). Jednostka „%” liczy procent od ceny bazowej modelu.</p></div>' +
       (C.groups || []).map((g, gi) => {
@@ -1850,15 +1858,16 @@
             (!single ? f.text(P + '.gate', 'Pytanie wstępne (opcjonalne)', { ph: 'np. Czy telefon jest uszkodzony?', help: 'Jeśli wpiszesz pytanie, opcje pokażą się dopiero po wybraniu „Tak”.' }) +
               f.text(P + '.note.label', 'Dodatkowe pole tekstowe (opcjonalne)', { ph: 'np. Inne uszkodzenie', help: 'Klient może dopisać coś własnymi słowami.' }) : '') +
           '</div>' +
-          '<table class="opt-table"><thead><tr><th>Opcja</th>' + (single ? '<th>Opis pod opcją</th>' : '') + '<th>Zmiana ceny</th><th>Jedn.</th><th title="Zaznaczone domyślnie">Dom.</th><th></th></tr></thead><tbody>' +
+          '<table class="opt-table"><thead><tr><th>Opcja</th>' + (single ? '<th>Opis pod opcją</th>' : '') + '<th>Zmiana ceny</th><th>Jedn.</th><th title="Dla % ceny: najmniejsze i największe potrącenie w zł">Limit zł</th><th title="Zaznaczone domyślnie">Dom.</th><th></th></tr></thead><tbody>' +
             (g.options || []).map((o, oi) => {
               const OP = P + '.options.' + oi;
               return '<tr>' +
                 '<td class="wide"><input class="input" data-bind="' + OP + '.label" value="' + esc(o.label) + '" placeholder="Nazwa opcji" aria-label="Nazwa opcji"></td>' +
                 (single ? '<td class="wide"><input class="input" data-bind="' + OP + '.hint" value="' + esc(o.hint || '') + '" placeholder="krótki opis" aria-label="Opis"></td>' : '') +
-                '<td><input class="input num" type="number" step="10" data-type="number" data-bind="' + OP + '.value" value="' + esc(o.value) + '" aria-label="Zmiana ceny"></td>' +
-                '<td>' + unitSel(OP + '.unit', o.unit) + '</td>' +
-                '<td><label class="switch" title="Zaznaczone domyślnie"><input type="checkbox" data-bind="' + OP + '.default"' + (o.default ? ' checked' : '') + (single ? ' data-single="' + P + '.options"' : '') + '><span class="sw"></span></label></td>' +
+                '<td data-label="Zmiana ceny"><input class="input num" type="number" step="10" data-type="number" data-bind="' + OP + '.value" value="' + esc(o.value) + '" aria-label="Zmiana ceny"></td>' +
+                '<td data-label="Jednostka">' + unitSel(OP + '.unit', o.unit) + '</td>' +
+                '<td data-label="Limit zł (min–max)">' + limits(OP, o) + '</td>' +
+                '<td data-label="Domyślnie"><label class="switch" title="Zaznaczone domyślnie"><input type="checkbox" data-bind="' + OP + '.default"' + (o.default ? ' checked' : '') + (single ? ' data-single="' + P + '.options"' : '') + '><span class="sw"></span></label></td>' +
                 '<td><div class="li-actions">' +
                   '<button type="button" class="ib" data-oa="up" data-g="' + gi + '" data-o="' + oi + '"' + (oi === 0 ? ' disabled' : '') + ' title="Wyżej">' + icon('up') + '</button>' +
                   '<button type="button" class="ib" data-oa="down" data-g="' + gi + '" data-o="' + oi + '"' + (oi === g.options.length - 1 ? ' disabled' : '') + ' title="Niżej">' + icon('down') + '</button>' +
@@ -1872,6 +1881,49 @@
       '<div class="add-row"><button type="button" class="btn btn-ghost" data-ga="add">' + icon('plus') + 'Dodaj nową sekcję pytań</button></div>';
   }
 
+  // Tak samo jak w assets/js/calculator.js: stała kwota albo % ceny z limitami
+  function calcAmount(base, v, unit, lim) {
+    v = Number(v) || 0;
+    if (unit !== 'pct' || !v) return unit === 'pct' ? 0 : v;
+    let abs = Math.round(Math.abs(base * v / 100) / 10) * 10;
+    const mn = Number(lim && lim.min) || 0, mx = Number(lim && lim.max) || 0;
+    if (mn && abs < mn) abs = mn;
+    if (mx && abs > mx) abs = mx;
+    return v < 0 ? -abs : abs;
+  }
+  function samplePrices() {
+    const list = [];
+    (S.data.calculator.models || []).filter(m => m.active !== false).forEach(m =>
+      Object.keys(m.prices || {}).forEach(k => {
+        const p = Number(m.prices[k]);
+        if (m.prices[k] !== '' && p > 0) list.push({ label: m.name + ' ' + BS.storageLabel(k), price: p });
+      }));
+    list.sort((a, b) => a.price - b.price);
+    if (!list.length) return [];
+    const out = [];
+    [0, 1 / 3, 2 / 3, 1].forEach(f => {
+      const it = list[Math.round((list.length - 1) * f)];
+      if (out.indexOf(it) < 0) out.push(it);
+    });
+    return out;
+  }
+  function batPreviewHtml() {
+    const C = S.data.calculator;
+    const tiers = ((C.battery && C.battery.tiers) || []).slice().sort((a, b) => Number(a.below) - Number(b.below));
+    const samples = samplePrices();
+    if (!tiers.length || !samples.length) return '';
+    const cell = (base, t) => {
+      const v = calcAmount(base, t.value, t.unit, t);
+      return '<td><b class="' + (v < 0 ? 'neg' : v > 0 ? 'pos' : '') + '">' + (v ? (v > 0 ? '+' : '−') + BS.num(Math.abs(v)) + ' zł' : '0 zł') + '</b>' +
+        (v ? '<small class="pct">' + Math.round(Math.abs(v) / base * 100) + '% ceny</small>' : '') + '</td>';
+    };
+    return '<div class="table-wrap" style="max-height:none"><table class="csv-table bat-table"><thead><tr><th>Bateria</th>' +
+      samples.map(x => '<th>' + esc(x.label) + '<small class="pct">' + BS.price(x.price) + '</small></th>').join('') + '</tr></thead><tbody>' +
+      tiers.map(t => '<tr><td>poniżej ' + esc(t.below) + '%</td>' + samples.map(x => cell(x.price, t)).join('') + '</tr>').join('') +
+      '<tr><td>' + esc(tiers[tiers.length - 1].below) + '% i więcej</td>' + samples.map(() => '<td class="muted-2">bez potrąceń</td>').join('') + '</tr>' +
+      '</tbody></table></div>';
+  }
+
   function calcBattery() {
     const f = fields('calculator');
     const C = S.data.calculator;
@@ -1883,15 +1935,23 @@
         f.num('battery.min', 'Najniższa wartość suwaka', { min: 0, max: 99, suffix: '%' }) +
         f.num('battery.default', 'Wartość startowa', { min: 0, max: 100, suffix: '%' }) +
       '</div></div>' +
-      '<div class="panel"><h2>Progi potrąceń</h2><p class="help">Liczy się najniższy próg, poniżej którego jest bateria. Np. bateria 75% przy progach 70/80/85/90 → próg „poniżej 80%”.</p>' +
-      listEd('calculator', 'battery.tiers', p =>
-        '<div class="form-grid three">' +
+      '<div class="panel"><h2>Ile to zabiera z ceny – podgląd</h2>' +
+        '<p class="help">Potrącenie za baterię dla przykładowych telefonów z Twojego kalkulatora (najtańszy, środkowe i najdroższy). Zmienia się na żywo, gdy edytujesz progi poniżej.</p>' +
+        '<div id="batPreview">' + batPreviewHtml() + '</div></div>' +
+      '<div class="panel"><h2>Progi potrąceń</h2><p class="help">Liczy się najniższy próg, poniżej którego jest bateria. Np. bateria 77% przy progach 70/80/85/90 → próg „poniżej 80%”. ' +
+        'Najlepiej działa <b>procent ceny telefonu</b> z limitami w zł: tani telefon traci mniej, a drogi nie więcej niż „najwyżej”.</p>' +
+      listEd('calculator', 'battery.tiers', p => {
+        const t = getPath(C, p) || {};
+        const pct = t.unit === 'pct';
+        return '<div class="form-grid tier-grid">' +
           f.num(p + '.below', 'Poniżej', { min: 1, max: 100, suffix: '%' }) +
-          f.num(p + '.value', 'Zmiana ceny', { step: 10 }) +
-          f.select(p + '.unit', 'Jednostka', [['zl', 'zł'], ['pct', '% ceny bazowej']]) +
-        '</div>',
-        () => ({ below: 80, value: -100, unit: 'zl' }),
-        { add: 'Dodaj próg', sum: t => 'Poniżej ' + t.below + '% → ' + t.value + (t.unit === 'pct' ? '%' : ' zł') }) +
+          f.num(p + '.value', 'Zmiana ceny', { step: pct ? 1 : 10, suffix: pct ? '%' : 'zł' }) +
+          f.select(p + '.unit', 'Liczona jako', [['pct', '% ceny'], ['zl', 'kwota zł']], { rerender: true }) +
+          (pct ? f.num(p + '.min', 'Co najmniej', { min: 0, step: 10, suffix: 'zł' }) + f.num(p + '.max', 'Najwyżej', { min: 0, step: 10, suffix: 'zł' }) : '') +
+        '</div>';
+      },
+        () => ({ below: 80, value: -10, unit: 'pct', min: 50, max: 300 }),
+        { add: 'Dodaj próg', sum: t => 'Poniżej ' + t.below + '% → ' + t.value + (t.unit === 'pct' ? '% ceny' + (t.min || t.max ? ' (' + (t.min || 0) + '–' + (t.max || '∞') + ' zł)' : '') : ' zł') }) +
       '</div>';
   }
 

@@ -253,7 +253,7 @@ details.panel > .pbody{padding:0 24px 24px}
 .opt-table .input,.opt-table .select{padding:9px 10px;border-radius:10px;font-size:14px}
 .opt-table .num{width:100px}
 .opt-table .unit{width:76px}
-@media (max-width:760px){
+@media (max-width:1180px){
   .opt-table thead{display:none}
   .opt-table tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border-radius:12px;background:rgba(0,0,0,.2);margin-bottom:8px}
   .opt-table td{padding:0}
@@ -329,3 +329,18 @@ details.panel > .pbody{padding:0 24px 24px}
 .flag.warn{background:rgba(251,191,36,.12);color:#fcd34d}
 .flag.bad{background:rgba(248,113,113,.12);color:#fca5a5}
 .csv-table .pct{display:block;font-size:11.5px;opacity:.8}
+
+/* Progi baterii i limity */
+.tier-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:900px){.tier-grid{grid-template-columns:1fr 1fr}}
+.bat-table{min-width:560px}
+.bat-table th small.pct{text-transform:none;letter-spacing:0;font-weight:600;color:var(--muted)}
+.bat-table td b.neg{color:var(--red)}
+.lim{display:flex;align-items:center;gap:4px}
+.lim .input{width:72px}
+.lim span{color:var(--muted-2)}
+.opt-table .unit{width:96px}
+.opt-table td .lim .input{width:100%;min-width:0}
+@media (max-width:1180px){
+  .opt-table td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 4px}
+}

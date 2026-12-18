@@ -8,9 +8,15 @@
   const state = { brand: '', model: '', storage: '', battery: 90, groups: {} };
   let lastPrice = 0, ref = '';
 
-  function amount(base, v, unit) {
+  // Zmiana ceny: stała kwota albo procent ceny bazowej (opcjonalnie z limitami min/max w zł)
+  function amount(base, v, unit, lim) {
     v = Number(v) || 0;
-    return unit === 'pct' ? Math.round(base * v / 100) : v;
+    if (unit !== 'pct' || !v) return unit === 'pct' ? 0 : v;
+    let abs = Math.round(Math.abs(base * v / 100) / 10) * 10;
+    const mn = Number(lim && lim.min) || 0, mx = Number(lim && lim.max) || 0;
+    if (mn && abs < mn) abs = mn;
+    if (mx && abs > mx) abs = mx;
+    return v < 0 ? -abs : abs;
   }
   function signed(n, cur) {
     if (!n) return '0 ' + cur;
@@ -30,7 +36,7 @@
     if (C.battery && C.battery.enabled) {
       const tiers = (C.battery.tiers || []).slice().sort((a, b) => a.below - b.below);
       const t = tiers.find(x => state.battery < Number(x.below));
-      if (t) res.lines.push({ label: 'Bateria ' + state.battery + '%', value: amount(base, t.value, t.unit) });
+      if (t) res.lines.push({ label: 'Bateria ' + state.battery + '%', value: amount(base, t.value, t.unit, t) });
     }
     (C.groups || []).forEach(g => {
       const gs = state.groups[g.id];
@@ -39,7 +45,7 @@
       (g.options || []).forEach(o => {
         const on = g.type === 'single' ? gs.selected === o.id : gs.selected.has(o.id);
         if (!on) return;
-        const v = amount(base, o.value, o.unit);
+        const v = amount(base, o.value, o.unit, o);
         if (v || g.type === 'single') res.lines.push({ label: (g.type === 'single' ? g.title + ': ' : '') + o.label, value: v });
       });
     });
@@ -146,20 +152,26 @@
     const t = tiers.find(x => state.battery < Number(x.below));
     const hint = $('#batteryHint');
     if (!t) { hint.innerHTML = '<span style="color:var(--green)">●</span> Bardzo dobra bateria, bez potrąceń'; return; }
-    const v = base ? amount(base, t.value, t.unit) : null;
+    const v = base ? amount(base, t.value, t.unit, t) : null;
     hint.innerHTML = '<span style="color:var(--amber)">●</span> Poniżej ' + esc(t.below) + '%' + (v != null ? ': ' + esc(signed(v, (C.settings || {}).currency || 'zł')) : '');
   }
 
   /* ---------- Podsumowanie ---------- */
   function animatePrice(el, from, to) {
     const start = performance.now(), dur = 450;
+    const cur = (C.settings || {}).currency;
+    const id = (el._anim || 0) + 1;
+    el._anim = id;
     const step = t => {
+      if (el._anim !== id) return;
       const k = Math.min(1, (t - start) / dur);
       const e = 1 - Math.pow(1 - k, 3);
-      el.textContent = BS.price(from + (to - from) * e, (C.settings || {}).currency);
+      el.textContent = BS.price(from + (to - from) * e, cur);
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
+    // Gdy karta jest w tle, animacja może stanąć – ostateczna cena i tak musi się pokazać
+    setTimeout(() => { if (el._anim === id) el.textContent = BS.price(to, cur); }, dur + 60);
   }
 
   function updateSummary() {
@@ -169,6 +181,7 @@
     const priceEl = $('#sPrice');
     if (r.na) {
       priceEl.classList.add('na');
+      priceEl._anim = (priceEl._anim || 0) + 1;
       priceEl.textContent = (C.texts && C.texts.noPrice) || 'Wycena indywidualna';
       $('#mbPrice').textContent = 'Indywidualna';
       $('#sBreak').innerHTML = '';
@@ -176,7 +189,7 @@
     } else {
       priceEl.classList.remove('na');
       if (lastPrice && lastPrice !== r.total && !matchMedia('(prefers-reduced-motion: reduce)').matches) animatePrice(priceEl, lastPrice, r.total);
-      else priceEl.textContent = BS.price(r.total, r.cur);
+      else { priceEl._anim = (priceEl._anim || 0) + 1; priceEl.textContent = BS.price(r.total, r.cur); }
       lastPrice = r.total;
       $('#mbPrice').textContent = BS.price(r.total, r.cur);
       $('#sBreak').innerHTML =
