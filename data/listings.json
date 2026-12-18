@@ -1,3 +1,27 @@
 {
-  "items": []
+  "items": [
+    {
+      "id": "lmxtj2xytgfat",
+      "title": "iphone pro",
+      "price": 25,
+      "oldPrice": null,
+      "category": "iPhone",
+      "model": "iPhone 12 Pro",
+      "storage": "256 GB",
+      "color": "grafit",
+      "condition": "Bardzo dobry",
+      "battery": 2,
+      "warranty": "",
+      "location": "łódź",
+      "description": "att",
+      "features": "adwa",
+      "platform": "olx",
+      "url": "https://www.olx.pl/d/oferta/iphone-12-pro-256-gb-pacific-blue-etui-w-zestawie-CID99-ID1dIXv4.html",
+      "status": "active",
+      "featured": false,
+      "images": [],
+      "createdAt": "2026-12-18T21:56:36.341Z",
+      "updatedAt": "2026-12-18T22:04:44.570Z"
+    }
+  ]
 }
