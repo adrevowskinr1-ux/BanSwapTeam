@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wycena telefonu | BanSwap Team</title>
+<meta name="description" content="Sprawdź w minutę, ile zapłacimy za Twojego iPhone'a lub telefon z Androidem. Wycena online bez zobowiązań.">
+<meta name="theme-color" content="#05070d">
+<link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="calc" class="calc-page">
+<div class="bg-glow" aria-hidden="true"></div>
+<div id="header"></div>
+<script src="assets/js/common.js"></script>
+
+<main>
+  <div class="container">
+    <div class="calc-head">
+      <span class="eyebrow"><span class="dot"></span><span id="cBadge">Wycena online</span></span>
+      <h1 id="cTitle">Wycena telefonu</h1>
+      <p id="cSub"></p>
+    </div>
+
+    <div class="calc">
+      <form class="calc-steps" id="steps" onsubmit="return false" novalidate>
+        <div class="skeleton" style="height:260px"></div>
+        <div class="skeleton" style="height:160px"></div>
+        <div class="skeleton" style="height:220px"></div>
+      </form>
+
+      <aside class="summary" id="summary" aria-live="polite">
+        <div class="summary-top">
+          <img src="assets/img/iphone-15-pro.png" alt="" width="110">
+          <div class="summary-device" id="sDevice">Wybierz model</div>
+          <div class="summary-label">Szacowana wartość</div>
+          <div class="summary-price" id="sPrice">—</div>
+        </div>
+        <div class="summary-body">
+          <ul class="breakdown" id="sBreak"></ul>
+          <p class="summary-note" id="sNote"></p>
+          <button class="btn btn-lg btn-block btn-green" type="button" id="sellBtn">Sprzedaj telefon</button>
+
+          <div class="contact-form hidden" id="formBox">
+            <div class="ref"><span>Numer wyceny</span><b id="refNo">BS-000000</b></div>
+            <h3>Zostaw kontakt, odezwiemy się</h3>
+            <form id="leadForm" novalidate>
+              <div class="field"><label for="fName">Imię *</label><input class="input" id="fName" name="name" autocomplete="given-name" required></div>
+              <div class="field"><label for="fPhone">Telefon</label><input class="input" id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="np. 500 600 700"></div>
+              <div class="field"><label for="fEmail">E-mail</label><input class="input" id="fEmail" name="email" type="email" autocomplete="email"></div>
+              <div class="field"><label for="fMsg">Dodatkowe informacje</label><textarea class="textarea" id="fMsg" name="message" rows="3" placeholder="Np. kolor, miasto, preferowany kontakt"></textarea></div>
+              <button class="btn btn-block" type="submit" id="sendBtn">Wyślij zgłoszenie</button>
+            </form>
+            <div id="formMsg"></div>
+            <div class="alt-contact" id="altContact"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<div class="mobile-bar" id="mobileBar">
+  <div><small>Szacowana wartość</small><b id="mbPrice">—</b></div>
+  <a class="btn btn-sm" href="#summary">Podsumowanie</a>
+</div>
+
+<div id="footer"></div>
+<script src="assets/js/calculator.js"></script>
+</body>
+</html>

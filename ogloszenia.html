@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telefony na sprzedaż | BanSwap Team</title>
+<meta name="description" content="Sprawdzone iPhone'y i telefony z Androidem na sprzedaż. Zakup dokończysz bezpiecznie na OLX lub Allegro Lokalnie.">
+<meta name="theme-color" content="#05070d">
+<link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="listings">
+<div class="bg-glow" aria-hidden="true"></div>
+<div id="header"></div>
+<script src="assets/js/common.js"></script>
+
+<main>
+  <section class="section-tight">
+    <div class="container">
+      <div class="section-head" id="listHead">
+        <span class="eyebrow"><span class="dot"></span>Ogłoszenia</span>
+        <h2 id="listTitle">Telefony na sprzedaż</h2>
+        <p id="listSubtitle">Sprawdzone telefony z naszego skupu.</p>
+      </div>
+
+      <div class="filters" id="filters">
+        <label class="search">
+          <span class="sr-only">Szukaj</span>
+          <span data-icon="search"></span>
+          <input class="input" id="q" type="search" placeholder="Szukaj, np. iPhone 13 Pro" autocomplete="off">
+        </label>
+        <div class="chips" id="cats"></div>
+        <div class="filters-right">
+          <label class="toggle-line" id="soldToggle"><input type="checkbox" id="showSold"> Pokaż sprzedane</label>
+          <label class="sr-only" for="sort">Sortowanie</label>
+          <select class="select" id="sort">
+            <option value="new">Najnowsze</option>
+            <option value="cheap">Cena: od najniższej</option>
+            <option value="expensive">Cena: od najwyższej</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="result-count" id="count"></div>
+      <div class="listing-grid" id="grid">
+        <div class="skeleton" style="height:360px"></div>
+        <div class="skeleton" style="height:360px"></div>
+        <div class="skeleton" style="height:360px"></div>
+      </div>
+      <div class="grid grid-3" id="howBuy" style="margin-top:48px">
+        <div class="card"><div class="icon-box" data-icon="search"></div><h3>1. Wybierz telefon</h3><p>Przejrzyj zdjęcia, opis i stan baterii.</p></div>
+        <div class="card"><div class="icon-box" data-icon="external"></div><h3>2. Przejdź do oferty</h3><p>Przycisk zakupu przeniesie Cię do naszego ogłoszenia na OLX lub Allegro Lokalnie.</p></div>
+        <div class="card"><div class="icon-box" data-icon="shield"></div><h3>3. Kup bezpiecznie</h3><p>Płatność i dostawę obsługuje serwis, więc korzystasz z jego zabezpieczeń dla kupujących.</p></div>
+      </div>
+
+      <div id="profiles" class="hero-actions" style="justify-content:center;margin-top:36px"></div>
+    </div>
+  </section>
+</main>
+
+<div id="footer"></div>
+<script src="assets/js/listings.js"></script>
+</body>
+</html>

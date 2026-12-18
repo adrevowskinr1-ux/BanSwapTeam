@@ -1,0 +1,1693 @@
+/* ==========================================================================
+   BanSwap Team – panel admina
+   Zmiany zapisywane są jako commity w repozytorium GitHub (GitHub Pages
+   publikuje je automatycznie). Token GitHub jest szyfrowany hasłem
+   (AES-GCM + PBKDF2) i przechowywany tylko na tym urządzeniu.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const { esc } = BS;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const app = document.getElementById('app');
+
+  /* ---------- Dodatkowe ikony panelu ---------- */
+  Object.assign(BS.ICONS, {
+    home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    file: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>',
+    up: '<path d="m6 15 6-6 6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7L20 8M20 4v4h-4"/>'
+  });
+  const icon = BS.icon;
+
+  /* ---------- Konfiguracja ---------- */
+  const DEFAULT_REPO = { owner: 'adrevowskinr1-ux', repo: 'BanSwapTeam', branch: 'main' };
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const API = (isLocal && localStorage.getItem('bs_dev_api')) || 'https://api.github.com';
+  const VAULT_KEY = 'bs_admin_vault';
+  const SESSION_KEY = 'bs_admin_session';
+  const REPO_KEY = 'bs_admin_repo';
+  const DOCS = { site: 'data/site.json', calculator: 'data/calculator.json', listings: 'data/listings.json' };
+  const DOC_NAMES = { site: 'treść strony', calculator: 'kalkulator' };
+  const SIZES = ['16', '32', '64', '128', '256', '512', '1024', '2048'];
+  const CATEGORIES = ['iPhone', 'Android', 'Tablet', 'Smartwatch', 'Akcesoria', 'Inne'];
+  const CONDITIONS = ['Nowy', 'Jak nowy', 'Bardzo dobry', 'Dobry', 'Średni', 'Uszkodzony'];
+  const STATUSES = [['active', 'Dostępne'], ['reserved', 'Zarezerwowane'], ['sold', 'Sprzedane'], ['hidden', 'Ukryte']];
+  const PLATFORM_OPTS = [['olx', 'OLX'], ['allegro-lokalnie', 'Allegro Lokalnie'], ['allegro', 'Allegro'], ['other', 'Inna strona']];
+
+  function detectRepo() {
+    try {
+      const s = JSON.parse(localStorage.getItem(REPO_KEY));
+      if (s && s.owner && s.repo) return Object.assign({ branch: 'main' }, s);
+    } catch (e) { /* brak zapisanych ustawień */ }
+    const h = location.hostname;
+    if (h.endsWith('.github.io')) {
+      const owner = h.slice(0, -'.github.io'.length);
+      const seg = location.pathname.split('/').filter(Boolean)[0];
+      return { owner, repo: seg && seg !== 'admin' ? seg : h, branch: 'main' };
+    }
+    return Object.assign({}, DEFAULT_REPO);
+  }
+
+  const S = {
+    repo: detectRepo(),
+    token: null,
+    data: {},
+    orig: {},
+    shas: {},
+    pending: [],
+    blobUrls: {},
+    newItem: {},
+    route: '',
+    lastHash: location.hash,
+    guard: null,
+    rerender: null,
+    lf: { status: 'all', q: '' },
+    cq: ''
+  };
+
+  /* ---------- Narzędzia ---------- */
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const rid = p => (p || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function slugify(s) {
+    const map = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+    return String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, c => map[c])
+      .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
+  }
+  function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+  function setPath(obj, path, val) {
+    const ks = path.split('.');
+    let o = obj;
+    for (let i = 0; i < ks.length - 1; i++) {
+      if (o[ks[i]] == null || typeof o[ks[i]] !== 'object') o[ks[i]] = /^\d+$/.test(ks[i + 1]) ? [] : {};
+      o = o[ks[i]];
+    }
+    o[ks[ks.length - 1]] = val;
+  }
+  function ago(iso) {
+    const s = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (!isFinite(s)) return '';
+    if (s < 60) return 'przed chwilą';
+    if (s < 3600) return Math.floor(s / 60) + ' min temu';
+    if (s < 86400) return Math.floor(s / 3600) + ' godz. temu';
+    const d = Math.floor(s / 86400);
+    return d === 1 ? 'wczoraj' : d + ' dni temu';
+  }
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function assetUrl(path) {
+    if (!path) return '';
+    if (S.blobUrls[path]) return S.blobUrls[path];
+    if (/^(https?:|blob:)/i.test(path)) return path;
+    if (API === 'https://api.github.com') {
+      return 'https://raw.githubusercontent.com/' + S.repo.owner + '/' + S.repo.repo + '/' + S.repo.branch + '/' + path.replace(/^\/+/, '');
+    }
+    return '../' + path.replace(/^\/+/, '');
+  }
+  const toast = (m, ms) => BS.toast(m, ms);
+
+  /* ---------- Szyfrowanie tokenu ---------- */
+  const te = new TextEncoder(), td = new TextDecoder();
+  function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function deriveKey(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function encryptToken(token, pass) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pass, salt);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(token));
+    return { v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+  }
+  async function decryptToken(vault, pass) {
+    const key = await deriveKey(pass, unb64(vault.salt));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(vault.iv) }, key, unb64(vault.ct));
+    return td.decode(pt);
+  }
+  function getVault() {
+    try { return JSON.parse(localStorage.getItem(VAULT_KEY)); } catch (e) { return null; }
+  }
+
+  /* ---------- GitHub API ---------- */
+  class AuthError extends Error {}
+  class ConflictError extends Error {}
+  const R = () => '/repos/' + encodeURIComponent(S.repo.owner) + '/' + encodeURIComponent(S.repo.repo);
+  const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+
+  async function gh(path, opts) {
+    opts = opts || {};
+    const headers = {
+      'Authorization': 'Bearer ' + S.token,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    let res;
+    try {
+      res = await fetch(API + path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
+    } catch (e) {
+      throw new Error('Brak połączenia z GitHubem. Sprawdź internet i spróbuj ponownie.');
+    }
+    if (res.status === 401) throw new AuthError('Token jest nieprawidłowy albo wygasł.');
+    const data = res.status === 204 ? null : await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = (data && data.message) || ('Błąd ' + res.status);
+      const e = new Error(msg);
+      e.status = res.status;
+      throw e;
+    }
+    return data;
+  }
+
+  async function readJSON(path) {
+    try {
+      const d = await gh(R() + '/contents/' + encPath(path) + '?ref=' + encodeURIComponent(S.repo.branch));
+      return { data: JSON.parse(td.decode(unb64(String(d.content).replace(/\s/g, '')))), sha: d.sha };
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  // files: [{path, text} | {path, base64} | {path, remove:true}], expect: {path: sha}
+  async function commitFiles(files, message, expect) {
+    if (expect) {
+      for (const path of Object.keys(expect)) {
+        let cur = null;
+        try { cur = await gh(R() + '/contents/' + encPath(path) + '?ref=' + encodeURIComponent(S.repo.branch)); }
+        catch (e) { if (e.status !== 404) throw e; }
+        if ((cur ? cur.sha : undefined) !== expect[path]) throw new ConflictError(path);
+      }
+    }
+    const br = encodeURIComponent(S.repo.branch);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ref = await gh(R() + '/git/ref/heads/' + br);
+      const head = ref.object.sha;
+      const commit = await gh(R() + '/git/commits/' + head);
+      const tree = [];
+      for (const f of files) {
+        if (f.remove) { tree.push({ path: f.path, mode: '100644', type: 'blob', sha: null }); continue; }
+        if (!f.sha) {
+          const blob = await gh(R() + '/git/blobs', {
+            method: 'POST',
+            body: f.text != null ? { content: f.text, encoding: 'utf-8' } : { content: f.base64, encoding: 'base64' }
+          });
+          f.sha = blob.sha;
+        }
+        tree.push({ path: f.path, mode: '100644', type: 'blob', sha: f.sha });
+      }
+      const newTree = await gh(R() + '/git/trees', { method: 'POST', body: { base_tree: commit.tree.sha, tree } });
+      const newCommit = await gh(R() + '/git/commits', { method: 'POST', body: { message, tree: newTree.sha, parents: [head] } });
+      try {
+        await gh(R() + '/git/refs/heads/' + br, { method: 'PATCH', body: { sha: newCommit.sha } });
+        return newCommit.sha;
+      } catch (e) {
+        if (e.status === 422 && attempt < 2) continue;
+        throw e;
+      }
+    }
+    throw new Error('Nie udało się zapisać zmian.');
+  }
+
+  /* ---------- Status publikacji ---------- */
+  const deploy = { state: 'ok', text: 'Panel gotowy', timer: null };
+  function setDeploy(state, text) {
+    deploy.state = state;
+    deploy.text = text;
+    const el = document.getElementById('deploy');
+    if (el) {
+      el.className = 'deploy' + (state === 'busy' ? ' busy' : state === 'fail' ? ' fail' : '');
+      el.querySelector('span').textContent = text;
+    }
+  }
+  function watchDeploy(sha) {
+    clearTimeout(deploy.timer);
+    setDeploy('busy', 'Publikuję zmiany na stronie…');
+    const started = Date.now();
+    const tick = async () => {
+      try {
+        const b = await gh(R() + '/pages/builds/latest');
+        if (b && b.commit === sha && b.status === 'built') {
+          setDeploy('ok', 'Opublikowano ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }));
+          return;
+        }
+        if (b && b.commit === sha && b.status === 'errored') { setDeploy('fail', 'Błąd publikacji strony'); return; }
+      } catch (e) {
+        if (e instanceof AuthError) return;
+        if (e.status === 403 || e.status === 404) {
+          setDeploy('busy', 'Zapisano. Strona odświeży się w ok. 1 min');
+          deploy.timer = setTimeout(() => setDeploy('ok', 'Zmiany powinny być już widoczne'), 80000);
+          return;
+        }
+      }
+      if (Date.now() - started > 5 * 60 * 1000) { setDeploy('ok', 'Zapisano. Sprawdź stronę'); return; }
+      deploy.timer = setTimeout(tick, 5000);
+    };
+    deploy.timer = setTimeout(tick, 3000);
+  }
+  async function checkDeploy() {
+    try {
+      const b = await gh(R() + '/pages/builds/latest');
+      if (b && (b.status === 'building' || b.status === 'queued')) watchDeploy(b.commit);
+      else if (b && b.status === 'errored') setDeploy('fail', 'Ostatnia publikacja nie powiodła się');
+      else setDeploy('ok', 'Strona jest aktualna');
+    } catch (e) { setDeploy('ok', 'Panel gotowy'); }
+  }
+
+  /* ---------- Okna dialogowe ---------- */
+  function modal(html) {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + '</div>';
+    document.body.appendChild(bg);
+    return bg;
+  }
+  function confirmDialog(title, text, ok, danger) {
+    return new Promise(resolve => {
+      const bg = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="adm-actions">' +
+        '<button class="btn btn-ghost" type="button" data-v="0">Anuluj</button>' +
+        '<button class="btn ' + (danger ? 'btn-danger' : '') + '" type="button" data-v="1">' + esc(ok || 'OK') + '</button></div>');
+      const done = v => { bg.remove(); document.removeEventListener('keydown', key); resolve(v); };
+      const key = e => { if (e.key === 'Escape') done(false); };
+      document.addEventListener('keydown', key);
+      bg.addEventListener('click', e => {
+        const b = e.target.closest('[data-v]');
+        if (b) done(b.dataset.v === '1');
+        else if (e.target === bg) done(false);
+      });
+      bg.querySelector('[data-v="1"]').focus();
+    });
+  }
+  function alertDialog(title, text) {
+    return new Promise(resolve => {
+      const bg = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="adm-actions"><button class="btn" type="button">OK</button></div>');
+      bg.querySelector('button').addEventListener('click', () => { bg.remove(); resolve(); });
+      bg.querySelector('button').focus();
+    });
+  }
+  let busyEl = null;
+  function busy(on, text) {
+    if (on) {
+      if (busyEl) return;
+      busyEl = modal('<div style="text-align:center"><div class="spinner" style="margin:4px auto 16px"></div><b>' + esc(text || 'Zapisywanie i publikowanie…') + '</b>' +
+        '<p style="margin:8px 0 0;font-size:14px">To potrwa kilka sekund.</p></div>');
+    } else if (busyEl) { busyEl.remove(); busyEl = null; }
+  }
+
+  function friendlyError(e) {
+    const m = String((e && e.message) || e);
+    if (e && e.status === 403 && /not accessible|permission/i.test(m)) {
+      return 'Token nie ma uprawnień do zapisu. Utwórz token z uprawnieniem „Contents: Read and write” dla tego repozytorium (Ustawienia → Token GitHub).';
+    }
+    if (e && e.status === 404) return 'Nie znaleziono repozytorium ' + S.repo.owner + '/' + S.repo.repo + ' albo token nie ma do niego dostępu.';
+    if (e && e.status === 409) return 'Repozytorium jest puste albo zablokowane. Spróbuj ponownie za chwilę.';
+    return m;
+  }
+  function handleError(e) {
+    console.error(e);
+    busy(false);
+    if (e instanceof AuthError) {
+      toast('Sesja wygasła albo token jest nieprawidłowy. Zaloguj się ponownie.', 4000);
+      logout();
+      return;
+    }
+    if (e instanceof ConflictError) {
+      confirmDialog('Plik zmienił się w międzyczasie',
+        'Zmiany zostały zapisane w innym miejscu (np. na innym urządzeniu) po otwarciu panelu. Wczytaj dane ponownie, żeby niczego nie nadpisać. Niezapisane zmiany z tej karty zostaną utracone.',
+        'Wczytaj ponownie').then(ok => { if (ok) reloadData(); });
+      return;
+    }
+    alertDialog('Nie udało się zapisać', friendlyError(e));
+  }
+
+  async function runCommit(files, msg, expect, onOk) {
+    busy(true);
+    try {
+      const sha = await commitFiles(files, msg, expect);
+      if (onOk) onOk(sha);
+      busy(false);
+      toast('Zapisano! Strona zaktualizuje się za chwilę.', 3200);
+      watchDeploy(sha);
+      updateSavebar();
+      return true;
+    } catch (e) {
+      handleError(e);
+      return false;
+    }
+  }
+
+  /* ---------- Dane ---------- */
+  function snapshot(doc) { S.orig[doc] = JSON.stringify(S.data[doc]); }
+  function isDirty(doc) { return JSON.stringify(S.data[doc]) !== S.orig[doc]; }
+  function dirtyDocs() { return ['site', 'calculator'].filter(isDirty); }
+
+  async function loadData() {
+    const [site, calc, list] = await Promise.all([readJSON(DOCS.site), readJSON(DOCS.calculator), readJSON(DOCS.listings)]);
+    if (!site || !calc) throw new Error('W repozytorium brakuje plików data/site.json lub data/calculator.json. Opublikuj najpierw nową wersję strony.');
+    S.data.site = site.data;
+    S.data.calculator = calc.data;
+    S.data.listings = list ? list.data : { items: [] };
+    if (!Array.isArray(S.data.listings.items)) S.data.listings.items = [];
+    S.shas[DOCS.site] = site.sha;
+    S.shas[DOCS.calculator] = calc.sha;
+    S.shas[DOCS.listings] = list ? list.sha : undefined;
+    S.pending = [];
+    ['site', 'calculator', 'listings'].forEach(snapshot);
+  }
+  async function reloadData() {
+    busy(true, 'Wczytywanie danych…');
+    try {
+      await loadData();
+      busy(false);
+      route();
+      toast('Wczytano aktualne dane');
+    } catch (e) { handleError(e); }
+  }
+
+  /* ---------- Logowanie ---------- */
+  function loginShell(inner, wide) {
+    app.innerHTML = '<div class="login"><div class="login-card' + (wide ? ' wide' : '') + '">' +
+      '<div class="brand"><img src="../assets/img/logo.svg" alt="">BanSwap Team</div>' + inner + '</div></div>';
+  }
+
+  function renderLogin(msg, forceSetup) {
+    const vault = getVault();
+    if (vault && !forceSetup) {
+      loginShell(
+        '<h1>Panel admina</h1><p>Wpisz hasło, żeby zarządzać stroną.</p>' +
+        (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
+        '<form id="loginForm"><div class="field"><label for="pw">Hasło</label>' +
+        '<input class="input" type="password" id="pw" autocomplete="current-password" required></div>' +
+        '<button class="btn btn-lg btn-block" type="submit">' + icon('lock') + 'Zaloguj</button></form>' +
+        '<div class="login-links"><a class="linkish" href="../">← Wróć na stronę</a>' +
+        '<button class="linkish" type="button" id="newToken">Zaloguj nowym tokenem</button></div>');
+      $('#pw').focus();
+      $('#newToken').addEventListener('click', () => renderLogin('', true));
+      $('#loginForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = e.submitter || $('#loginForm button');
+        btn.disabled = true;
+        try {
+          S.token = await decryptToken(vault, $('#pw').value);
+        } catch (err) {
+          btn.disabled = false;
+          renderLogin('Nieprawidłowe hasło.');
+          return;
+        }
+        sessionStorage.setItem(SESSION_KEY, S.token);
+        startApp();
+      });
+      return;
+    }
+
+    const repoName = S.repo.owner + '/' + S.repo.repo;
+    loginShell(
+      '<h1>Pierwsze logowanie</h1>' +
+      '<p>Panel zapisuje zmiany prosto w repozytorium strony na GitHubie (<b>' + esc(repoName) + '</b>), a GitHub Pages od razu je publikuje. ' +
+      'Potrzebny jest do tego klucz dostępu (token). Wklejasz go tylko raz na tym urządzeniu: zostanie zaszyfrowany Twoim hasłem.</p>' +
+      '<ol class="login-steps">' +
+        '<li>Otwórz <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nowy token (fine-grained)</a> i zaloguj się na swoje konto.</li>' +
+        '<li>Nazwa: np. <code>Panel BanSwap</code>, ważność (Expiration): np. 1 rok.</li>' +
+        '<li><b>Repository access</b>: <i>Only select repositories</i> → <code>' + esc(S.repo.repo) + '</code>.</li>' +
+        '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i>. Opcjonalnie <code>Pages</code> → <i>Read-only</i>, żeby panel pokazywał postęp publikacji.</li>' +
+        '<li>Kliknij <b>Generate token</b>, skopiuj go i wklej poniżej.</li>' +
+      '</ol>' +
+      (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
+      '<form id="setupForm">' +
+        '<div class="field"><label for="tk">Token GitHub</label><input class="input mono" id="tk" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></div>' +
+        '<div class="form-grid">' +
+          '<div class="field"><label for="np1">Ustal hasło do panelu</label><input class="input" id="np1" type="password" autocomplete="new-password" minlength="6" required></div>' +
+          '<div class="field"><label for="np2">Powtórz hasło</label><input class="input" id="np2" type="password" autocomplete="new-password" minlength="6" required></div>' +
+        '</div>' +
+        '<p class="help" style="margin-top:0">Hasło (min. 6 znaków) chroni token na tym urządzeniu. Na każdym nowym urządzeniu wklejasz token i ustalasz hasło od nowa.</p>' +
+        '<details style="margin-bottom:16px"><summary class="linkish" style="list-style:none">Zaawansowane: inne repozytorium</summary>' +
+          '<div class="form-grid three" style="margin-top:12px">' +
+            '<div class="field"><label for="rOwner">Właściciel</label><input class="input" id="rOwner" value="' + esc(S.repo.owner) + '"></div>' +
+            '<div class="field"><label for="rRepo">Repozytorium</label><input class="input" id="rRepo" value="' + esc(S.repo.repo) + '"></div>' +
+            '<div class="field"><label for="rBranch">Gałąź</label><input class="input" id="rBranch" value="' + esc(S.repo.branch) + '"></div>' +
+          '</div></details>' +
+        '<button class="btn btn-lg btn-block" type="submit">' + icon('lock') + 'Połącz i zapisz</button>' +
+      '</form>' +
+      '<div class="login-links"><a class="linkish" href="../">← Wróć na stronę</a>' +
+        (vault ? '<button class="linkish" type="button" id="backPw">Mam już hasło</button>' : '') + '</div>', true);
+
+    if (vault) $('#backPw').addEventListener('click', () => renderLogin());
+    $('#tk').focus();
+    $('#setupForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const token = $('#tk').value.trim();
+      const p1 = $('#np1').value, p2 = $('#np2').value;
+      if (!token) return renderLogin('Wklej token GitHub.', true);
+      if (p1.length < 6) return renderLogin('Hasło musi mieć co najmniej 6 znaków.', true);
+      if (p1 !== p2) return renderLogin('Hasła nie są takie same.', true);
+      const repo = { owner: $('#rOwner').value.trim(), repo: $('#rRepo').value.trim(), branch: $('#rBranch').value.trim() || 'main' };
+      if (repo.owner !== S.repo.owner || repo.repo !== S.repo.repo || repo.branch !== S.repo.branch) {
+        S.repo = repo;
+        localStorage.setItem(REPO_KEY, JSON.stringify(repo));
+      }
+      S.token = token;
+      busy(true, 'Sprawdzanie tokenu…');
+      try {
+        await gh(R());
+      } catch (err) {
+        busy(false);
+        S.token = null;
+        return renderLogin(err instanceof AuthError ? 'GitHub odrzucił token. Sprawdź, czy został skopiowany w całości.' : friendlyError(err), true);
+      }
+      localStorage.setItem(VAULT_KEY, JSON.stringify(await encryptToken(token, p1)));
+      sessionStorage.setItem(SESSION_KEY, token);
+      busy(false);
+      startApp();
+    });
+  }
+
+  function logout() {
+    sessionStorage.removeItem(SESSION_KEY);
+    S.token = null;
+    S.guard = null;
+    clearTimeout(deploy.timer);
+    renderLogin();
+  }
+
+  /* ---------- Szkielet aplikacji ---------- */
+  const ROUTES = [
+    ['', 'Pulpit', 'home', renderDashboard],
+    ['ogloszenia', 'Ogłoszenia', 'tag', renderListings],
+    ['kalkulator', 'Kalkulator', 'calculator', renderCalculator],
+    ['tresc', 'Treść strony', 'file', renderContent],
+    ['kontakt', 'Kontakt i linki', 'chat', renderContact],
+    ['ustawienia', 'Ustawienia', 'sliders', renderSettings]
+  ];
+
+  async function startApp() {
+    app.innerHTML = '<div class="adm-loading"><div style="text-align:center"><div class="spinner" style="margin:0 auto 14px"></div><span class="muted">Wczytywanie danych…</span></div></div>';
+    try {
+      await loadData();
+    } catch (e) {
+      if (e instanceof AuthError) {
+        sessionStorage.removeItem(SESSION_KEY);
+        S.token = null;
+        return renderLogin('Token wygasł albo został usunięty na GitHubie. Wygeneruj nowy i zaloguj się ponownie.', true);
+      }
+      loginShell('<h1>Nie udało się wczytać danych</h1><div class="err">' + esc(friendlyError(e)) + '</div>' +
+        '<button class="btn btn-block" type="button" id="retry">' + icon('refresh') + 'Spróbuj ponownie</button>' +
+        '<div class="login-links"><button class="linkish" type="button" id="out">Wyloguj</button></div>');
+      $('#retry').addEventListener('click', startApp);
+      $('#out').addEventListener('click', logout);
+      return;
+    }
+    shell();
+    route();
+    checkDeploy();
+  }
+
+  function shell() {
+    const name = (S.data.site.brand && S.data.site.brand.name) || 'BanSwap Team';
+    app.innerHTML =
+      '<div class="adm">' +
+        '<aside class="adm-side">' +
+          '<a class="brand" href="#/"><img src="../assets/img/logo.svg" alt=""><span>' + esc(name) + '<small>Panel admina</small></span></a>' +
+          '<nav class="adm-nav" id="admNav">' + ROUTES.map(r =>
+            '<a href="#/' + r[0] + '" data-r="' + r[0] + '">' + icon(r[2]) + r[1] + (r[0] === 'ogloszenia' ? '<span class="badge-n" id="navCount"></span>' : '') + '</a>').join('') +
+          '</nav>' +
+          '<div class="adm-side-foot">' +
+            '<div class="deploy" id="deploy"><i class="d"></i><span></span></div>' +
+            '<a class="btn btn-ghost btn-sm hide-m" href="../" target="_blank" rel="noopener">' + icon('external') + 'Zobacz stronę</a>' +
+            '<button class="btn btn-ghost btn-sm" type="button" id="logoutBtn" title="Wyloguj">' + icon('logout') + '<span class="hide-m">Wyloguj</span></button>' +
+          '</div>' +
+        '</aside>' +
+        '<main class="adm-main" id="view"></main>' +
+      '</div>' +
+      '<div class="savebar" id="savebar"><span>Masz niezapisane zmiany</span>' +
+        '<button class="btn btn-ghost btn-sm" type="button" id="discardBtn">Odrzuć</button>' +
+        '<button class="btn btn-sm" type="button" id="saveBtn">' + icon('upload') + 'Zapisz i opublikuj</button></div>';
+
+    setDeploy(deploy.state, deploy.text);
+    $('#logoutBtn').addEventListener('click', async () => {
+      if ((dirtyDocs().length || (S.guard && S.guard())) &&
+        !(await confirmDialog('Wylogować?', 'Masz niezapisane zmiany. Po wylogowaniu zostaną utracone.', 'Wyloguj', true))) return;
+      logout();
+    });
+    $('#saveBtn').addEventListener('click', saveDocs);
+    $('#discardBtn').addEventListener('click', async () => {
+      if (!(await confirmDialog('Odrzucić zmiany?', 'Niezapisane zmiany w: ' + dirtyDocs().map(d => DOC_NAMES[d]).join(', ') + ' zostaną cofnięte.', 'Odrzuć', true))) return;
+      dirtyDocs().forEach(d => { S.data[d] = JSON.parse(S.orig[d]); });
+      S.pending = [];
+      rerender();
+      updateSavebar();
+    });
+
+    const view = $('#view');
+    view.addEventListener('input', onBind);
+    view.addEventListener('change', onBind);
+    view.addEventListener('click', onListAction);
+    view.addEventListener('change', onUpload);
+  }
+
+  function updateNavCount() {
+    const el = document.getElementById('navCount');
+    if (el) el.textContent = S.data.listings.items.filter(i => i.status === 'active').length || '';
+  }
+
+  function route() {
+    if (!document.getElementById('view')) return;
+    const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    const r = ROUTES.find(x => x[0] === parts[0]) || ROUTES[0];
+    document.querySelectorAll('#admNav a').forEach(a => a.classList.toggle('active', a.dataset.r === r[0]));
+    S.route = r[0];
+    S.guard = null;
+    S.rerender = () => r[3](parts.slice(1));
+    window.scrollTo(0, 0);
+    S.rerender();
+    updateSavebar();
+    updateNavCount();
+  }
+
+  window.addEventListener('hashchange', () => {
+    if (S.guard && S.guard()) {
+      if (!window.confirm('Masz niezapisane zmiany w ogłoszeniu. Wyjść bez zapisywania?')) {
+        history.replaceState(null, '', S.lastHash || '#/');
+        return;
+      }
+    }
+    S.lastHash = location.hash;
+    route();
+  });
+  window.addEventListener('beforeunload', e => {
+    if (S.token && (dirtyDocs().length || (S.guard && S.guard()))) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  function rerender() {
+    if (!S.rerender) return;
+    const y = window.scrollY;
+    const open = Array.from(document.querySelectorAll('#view details[data-key]')).map(d => d.dataset.key + ':' + (d.open ? 1 : 0));
+    S.rerender();
+    open.forEach(s => {
+      const [k, v] = s.split(':');
+      const d = document.querySelector('#view details[data-key="' + k + '"]');
+      if (d) d.open = v === '1';
+    });
+    window.scrollTo(0, y);
+  }
+
+  function updateSavebar() {
+    const bar = document.getElementById('savebar');
+    if (!bar) return;
+    const d = dirtyDocs();
+    bar.classList.toggle('show', d.length > 0);
+    if (d.length) bar.querySelector('span').textContent = 'Niezapisane zmiany: ' + d.map(x => DOC_NAMES[x]).join(', ');
+  }
+
+  function view(html, doc) {
+    const v = document.getElementById('view');
+    if (doc) v.dataset.doc = doc; else delete v.dataset.doc;
+    v.innerHTML = html;
+  }
+  function top(title, sub, actions) {
+    return '<div class="adm-top"><div><h1>' + esc(title) + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' +
+      (actions ? '<div class="adm-actions">' + actions + '</div>' : '') + '</div>';
+  }
+
+  async function saveDocs() {
+    const docs = dirtyDocs();
+    if (!docs.length) return;
+    const C = S.data.calculator;
+    if (docs.includes('calculator')) {
+      const used = new Set(C.models.filter(m => !String(m.id).startsWith('new-')).map(m => m.id));
+      C.models.forEach(m => {
+        if (!String(m.id).startsWith('new-')) return;
+        let id = slugify(m.name), n = 2;
+        while (used.has(id)) id = slugify(m.name) + '-' + n++;
+        used.add(id);
+        m.id = id;
+      });
+    }
+    const files = [], expect = {};
+    docs.forEach(d => {
+      files.push({ path: DOCS[d], text: JSON.stringify(S.data[d], null, 2) + '\n' });
+      expect[DOCS[d]] = S.shas[DOCS[d]];
+    });
+    const usedPaths = JSON.stringify(S.data.site);
+    S.pending.filter(u => usedPaths.includes('"' + u.path + '"')).forEach(u => files.push({ path: u.path, base64: u.base64 }));
+    const ok = await runCommit(files, 'Panel: ' + docs.map(d => DOC_NAMES[d]).join(' + '), expect, () => {
+      docs.forEach(d => {
+        S.shas[DOCS[d]] = files.find(f => f.path === DOCS[d]).sha;
+        snapshot(d);
+        localStorage.removeItem('bs_preview_' + d);
+      });
+      S.pending = [];
+    });
+    if (ok) rerender();
+  }
+
+  function previewDoc(doc, page) {
+    try {
+      localStorage.setItem('bs_preview_' + doc, JSON.stringify(S.data[doc]));
+    } catch (e) { toast('Nie udało się otworzyć podglądu'); return; }
+    window.open('../' + page + '?preview=1', '_blank', 'noopener');
+  }
+
+  /* ---------- Wiązanie pól formularzy ---------- */
+  function readVal(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.dataset.type === 'number') return el.value === '' ? '' : Number(el.value);
+    if (el.dataset.type === 'lines') return el.value.split('\n').map(s => s.trim()).filter(Boolean);
+    return el.value;
+  }
+  function onBind(e) {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.bind) return;
+    const holder = el.closest('[data-doc]');
+    if (!holder) return;
+    const doc = holder.dataset.doc;
+    if (e.type === 'input' && (el.type === 'checkbox' || el.tagName === 'SELECT')) return;
+    if (e.type === 'change' && !(el.type === 'checkbox' || el.tagName === 'SELECT')) return;
+    setPath(S.data[doc], el.dataset.bind, readVal(el));
+    if (el.dataset.single && el.checked) {
+      const opts = getPath(S.data[doc], el.dataset.single);
+      const mine = el.dataset.bind.split('.').slice(-2)[0];
+      opts.forEach((o, i) => { if (String(i) !== mine) o.default = false; });
+      rerender();
+    } else if (el.hasAttribute('data-rerender')) {
+      rerender();
+    }
+    const sum = el.closest('.list-item');
+    if (sum && el.dataset.sum !== undefined) {
+      const t = sum.querySelector('.li-title');
+      if (t) t.textContent = el.value;
+    }
+    updateSavebar();
+  }
+
+  function fields(doc) {
+    const v = p => { const x = getPath(S.data[doc], p); return x == null ? '' : x; };
+    const id = p => 'f_' + doc + '_' + p.replace(/\W/g, '_');
+    const wrap = (p, label, inner, o) =>
+      '<div class="field ' + ((o && o.cls) || '') + '"><label for="' + id(p) + '">' + label + '</label>' + inner +
+      (o && o.help ? '<div class="help">' + o.help + '</div>' : '') + '</div>';
+    return {
+      text(p, label, o) {
+        o = o || {};
+        return wrap(p, label, '<input class="input" id="' + id(p) + '" data-bind="' + p + '" value="' + esc(v(p)) + '"' +
+          (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.type ? ' type="' + o.type + '"' : '') + (o.sum ? ' data-sum' : '') +
+          (o.list ? ' list="' + o.list + '"' : '') + '>', o);
+      },
+      area(p, label, o) {
+        o = o || {};
+        return wrap(p, label, '<textarea class="textarea" id="' + id(p) + '" rows="' + (o.rows || 3) + '" data-bind="' + p + '"' +
+          (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + '>' + esc(v(p)) + '</textarea>', o);
+      },
+      num(p, label, o) {
+        o = o || {};
+        const input = '<input class="input" type="number" id="' + id(p) + '" data-type="number" data-bind="' + p + '" value="' + esc(v(p)) + '"' +
+          (o.min != null ? ' min="' + o.min + '"' : '') + (o.max != null ? ' max="' + o.max + '"' : '') + (o.step ? ' step="' + o.step + '"' : '') + '>';
+        return wrap(p, label, o.suffix ? '<div class="input-group">' + input + '<span class="suffix">' + esc(o.suffix) + '</span></div>' : input, o);
+      },
+      lines(p, label, o) {
+        o = o || {};
+        const arr = v(p);
+        return wrap(p, label, '<textarea class="textarea" id="' + id(p) + '" rows="' + (o.rows || 3) + '" data-type="lines" data-bind="' + p + '">' +
+          esc(Array.isArray(arr) ? arr.join('\n') : arr) + '</textarea>', Object.assign({ help: 'Każda pozycja w osobnej linii.' }, o));
+      },
+      toggle(p, label, o) {
+        o = o || {};
+        return '<div class="field ' + (o.cls || '') + '"><label class="switch"><input type="checkbox" data-bind="' + p + '"' + (v(p) ? ' checked' : '') +
+          (o.rerender ? ' data-rerender' : '') + '><span class="sw"></span>' + label + '</label>' + (o.help ? '<div class="help" style="margin-top:6px">' + o.help + '</div>' : '') + '</div>';
+      },
+      select(p, label, opts, o) {
+        o = o || {};
+        const cur = String(v(p));
+        return wrap(p, label, '<select class="select" id="' + id(p) + '" data-bind="' + p + '"' + (o.rerender ? ' data-rerender' : '') + '>' +
+          opts.map(x => '<option value="' + esc(x[0]) + '"' + (String(x[0]) === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>', o);
+      },
+      icon(p, label) {
+        const cur = v(p);
+        const opts = Object.keys(BS.ICON_LABELS).map(k => [k, BS.ICON_LABELS[k]]);
+        if (cur && !BS.ICON_LABELS[cur]) opts.unshift([cur, cur]);
+        return this.select(p, label, opts);
+      },
+      image(p, label, o) {
+        o = o || {};
+        const src = assetUrl(v(p));
+        return '<div class="field ' + (o.cls || '') + '"><span class="label">' + label + '</span><div class="img-field">' +
+          '<div class="preview-hero">' + (src ? '<img src="' + esc(src) + '" alt="">' : icon('image')) + '</div>' +
+          '<div><label class="btn btn-ghost btn-sm">' + icon('upload') + 'Wgraj nowe<input type="file" accept="image/*" hidden data-upload="' + p + '" data-max="' + (o.max || 1400) + '"></label>' +
+          '<div class="help" style="margin-top:8px">' + (o.help || 'PNG z przezroczystym tłem wygląda najlepiej.') + '</div>' +
+          '<div class="mono muted-2" style="margin-top:4px;word-break:break-all">' + esc(v(p)) + '</div></div></div></div>';
+      }
+    };
+  }
+
+  function listEd(doc, path, render, newItem, o) {
+    o = o || {};
+    S.newItem[doc + ':' + path] = newItem;
+    const arr = getPath(S.data[doc], path) || [];
+    return '<div class="list">' + arr.map((it, i) =>
+      '<div class="list-item"><div class="li-head"><span class="li-num">' + (i + 1) + '</span><span class="li-title">' + esc(o.sum ? o.sum(it) : '') + '</span>' +
+        '<div class="li-actions">' +
+          '<button type="button" class="ib" data-la="up" data-ldoc="' + doc + '" data-path="' + path + '" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="Wyżej">' + icon('up') + '</button>' +
+          '<button type="button" class="ib" data-la="down" data-ldoc="' + doc + '" data-path="' + path + '" data-i="' + i + '"' + (i === arr.length - 1 ? ' disabled' : '') + ' title="Niżej">' + icon('down') + '</button>' +
+          '<button type="button" class="ib danger" data-la="del" data-ldoc="' + doc + '" data-path="' + path + '" data-i="' + i + '" title="Usuń">' + icon('trash') + '</button>' +
+        '</div></div>' +
+        '<div class="li-body">' + render(path + '.' + i, it, i) + '</div></div>').join('') + '</div>' +
+      '<div class="add-row"><button type="button" class="btn btn-ghost btn-sm" data-la="add" data-ldoc="' + doc + '" data-path="' + path + '">' + icon('plus') + (o.add || 'Dodaj') + '</button></div>';
+  }
+
+  function moveIn(arr, i, d) {
+    const j = i + d;
+    if (j < 0 || j >= arr.length) return;
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+
+  async function onListAction(e) {
+    const b = e.target.closest('[data-la],[data-ma],[data-ga],[data-oa]');
+    if (!b) return;
+    const C = S.data.calculator;
+    if (b.dataset.la) {
+      const doc = b.dataset.ldoc, path = b.dataset.path, i = Number(b.dataset.i);
+      let arr = getPath(S.data[doc], path);
+      if (!Array.isArray(arr)) { arr = []; setPath(S.data[doc], path, arr); }
+      if (b.dataset.la === 'add') arr.push(S.newItem[doc + ':' + path]());
+      if (b.dataset.la === 'del') arr.splice(i, 1);
+      if (b.dataset.la === 'up') moveIn(arr, i, -1);
+      if (b.dataset.la === 'down') moveIn(arr, i, 1);
+    } else if (b.dataset.ma) {
+      const i = Number(b.dataset.i), m = C.models[i];
+      const act = b.dataset.ma;
+      if (act === 'addsize') return;
+      if (act === 'up') moveIn(C.models, i, -1);
+      if (act === 'down') moveIn(C.models, i, 1);
+      if (act === 'dup') {
+        const c = clone(m);
+        c.id = rid('new-');
+        c.name = m.name + ' (kopia)';
+        C.models.splice(i + 1, 0, c);
+      }
+      if (act === 'del') {
+        if (!(await confirmDialog('Usunąć model?', '„' + (m.name || 'bez nazwy') + '” zniknie z kalkulatora po zapisaniu zmian.', 'Usuń', true))) return;
+        C.models.splice(i, 1);
+      }
+      if (act === 'rmsize') delete m.prices[b.dataset.size];
+      if (act === 'add') {
+        const last = C.models[C.models.length - 1];
+        C.models.push({ id: rid('new-'), brand: last ? last.brand : 'Apple', name: '', active: true, prices: { '128': '' } });
+        S.cq = '';
+        rerender();
+        updateSavebar();
+        const inputs = document.querySelectorAll('[data-bind$=".name"]');
+        if (inputs.length) { inputs[inputs.length - 1].focus(); inputs[inputs.length - 1].scrollIntoView({ block: 'center' }); }
+        return;
+      }
+    } else if (b.dataset.ga) {
+      const gi = Number(b.dataset.g);
+      if (b.dataset.ga === 'up') moveIn(C.groups, gi, -1);
+      if (b.dataset.ga === 'down') moveIn(C.groups, gi, 1);
+      if (b.dataset.ga === 'del') {
+        if (!(await confirmDialog('Usunąć sekcję?', 'Sekcja „' + (C.groups[gi].title || '') + '” i wszystkie jej opcje znikną z kalkulatora po zapisaniu.', 'Usuń', true))) return;
+        C.groups.splice(gi, 1);
+      }
+      if (b.dataset.ga === 'add') C.groups.push({ id: rid('g'), title: 'Nowa sekcja', type: 'multi', options: [{ id: rid('o'), label: 'Nowa opcja', value: 0, unit: 'zl' }] });
+    } else if (b.dataset.oa) {
+      const g = C.groups[Number(b.dataset.g)], oi = Number(b.dataset.o);
+      if (b.dataset.oa === 'add') g.options.push({ id: rid('o'), label: '', value: 0, unit: 'zl' });
+      if (b.dataset.oa === 'up') moveIn(g.options, oi, -1);
+      if (b.dataset.oa === 'down') moveIn(g.options, oi, 1);
+      if (b.dataset.oa === 'del') g.options.splice(oi, 1);
+    }
+    rerender();
+    updateSavebar();
+  }
+
+  /* ---------- Zdjęcia ---------- */
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1]);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  async function processImage(file, o) {
+    o = o || {};
+    if (file.type === 'image/svg+xml') {
+      return { base64: await blobToBase64(file), ext: 'svg', url: URL.createObjectURL(file) };
+    }
+    const src = URL.createObjectURL(file);
+    let img;
+    try {
+      img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('Nie udało się odczytać pliku „' + file.name + '”. Zapisz zdjęcie jako JPG lub PNG i spróbuj ponownie.'));
+        i.src = src;
+      });
+    } finally { setTimeout(() => URL.revokeObjectURL(src), 1000); }
+    const max = o.max || 1600;
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const jpeg = o.jpeg || file.type === 'image/jpeg' || /hei[cf]/i.test(file.type);
+    if (jpeg) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise(res => c.toBlob(res, jpeg ? 'image/jpeg' : 'image/png', 0.85));
+    if (!blob) throw new Error('Nie udało się przetworzyć zdjęcia „' + file.name + '”.');
+    return { base64: await blobToBase64(blob), ext: jpeg ? 'jpg' : 'png', url: URL.createObjectURL(blob), size: blob.size };
+  }
+
+  async function onUpload(e) {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.upload || !el.files || !el.files[0]) return;
+    const holder = el.closest('[data-doc]');
+    const doc = holder && holder.dataset.doc;
+    if (doc !== 'site') return;
+    busy(true, 'Przygotowywanie zdjęcia…');
+    try {
+      const r = await processImage(el.files[0], { max: Number(el.dataset.max) || 1400 });
+      const path = 'uploads/site/' + rid() + '.' + r.ext;
+      S.pending.push({ path, base64: r.base64 });
+      S.blobUrls[path] = r.url;
+      setPath(S.data.site, el.dataset.upload, path);
+      busy(false);
+      rerender();
+      updateSavebar();
+    } catch (err) {
+      busy(false);
+      alertDialog('Problem ze zdjęciem', err.message);
+    }
+  }
+
+  /* ======================================================================
+     WIDOKI
+     ====================================================================== */
+
+  /* ---------- Pulpit ---------- */
+  function renderDashboard() {
+    const items = S.data.listings.items;
+    const n = s => items.filter(i => i.status === s).length;
+    const models = (S.data.calculator.models || []).filter(m => m.active !== false).length;
+    view(
+      top('Cześć! 👋', 'Tu zarządzasz ogłoszeniami, wyceną i treścią strony.',
+        '<a class="btn" href="#/ogloszenia/nowe">' + icon('plus') + 'Dodaj ogłoszenie</a>') +
+      '<div class="kpis">' +
+        '<div class="kpi g"><small>Aktywne ogłoszenia</small><b>' + n('active') + '</b></div>' +
+        '<div class="kpi a"><small>Zarezerwowane</small><b>' + n('reserved') + '</b></div>' +
+        '<div class="kpi r"><small>Sprzedane</small><b>' + n('sold') + '</b></div>' +
+        '<div class="kpi"><small>Modele w kalkulatorze</small><b>' + models + '</b></div>' +
+      '</div>' +
+      '<div class="cols">' +
+        '<div class="panel"><h2>Szybkie akcje</h2><div class="quick">' +
+          '<a href="#/ogloszenia/nowe"><span class="icon-box">' + icon('plus') + '</span>Dodaj ogłoszenie</a>' +
+          '<a href="#/kalkulator"><span class="icon-box">' + icon('calculator') + '</span>Zmień ceny wyceny</a>' +
+          '<a href="#/tresc"><span class="icon-box">' + icon('file') + '</span>Edytuj treść strony</a>' +
+          '<a href="#/kontakt"><span class="icon-box">' + icon('chat') + '</span>Kontakt i pasek ogłoszeń</a>' +
+          '<a href="../" target="_blank" rel="noopener"><span class="icon-box">' + icon('external') + '</span>Zobacz stronę</a>' +
+        '</div></div>' +
+        '<div class="panel"><div class="panel-head"><h2>Ostatnie zmiany</h2><button class="ib" type="button" id="refCommits" title="Odśwież">' + icon('refresh') + '</button></div>' +
+          '<ul class="commits" id="commits"><li class="muted">Wczytywanie…</li></ul></div>' +
+      '</div>' +
+      '<div class="panel"><h2>Jak dodać telefon na sprzedaż?</h2><ol class="login-steps" style="margin:0">' +
+        '<li>Wystaw telefon na OLX lub Allegro Lokalnie i skopiuj link do ogłoszenia.</li>' +
+        '<li>Wejdź w <a href="#/ogloszenia/nowe">Ogłoszenia → Dodaj ogłoszenie</a> i wklej link. Serwis rozpozna się sam.</li>' +
+        '<li>Dodaj zdjęcia, cenę i opis, a potem kliknij „Zapisz i opublikuj”.</li>' +
+        '<li>Gdy telefon się sprzeda, zmień status na „Sprzedane” na liście ogłoszeń.</li>' +
+      '</ol></div>');
+    loadCommits();
+    $('#refCommits').addEventListener('click', loadCommits);
+  }
+
+  async function loadCommits() {
+    const ul = document.getElementById('commits');
+    if (!ul) return;
+    try {
+      const list = await gh(R() + '/commits?per_page=8&sha=' + encodeURIComponent(S.repo.branch));
+      if (!document.getElementById('commits')) return;
+      ul.innerHTML = (list || []).map(c => {
+        const msg = String(c.commit.message || '').split('\n')[0];
+        const date = c.commit.author && c.commit.author.date;
+        return '<li><span>' + esc(msg) + '</span><small title="' + esc(date ? new Date(date).toLocaleString('pl-PL') : '') + '">' + esc(ago(date)) + '</small></li>';
+      }).join('') || '<li class="muted">Brak zmian</li>';
+    } catch (e) {
+      if (e instanceof AuthError) return handleError(e);
+      ul.innerHTML = '<li class="muted">Nie udało się wczytać historii</li>';
+    }
+  }
+
+  /* ---------- Ogłoszenia: lista ---------- */
+  function renderListings(args) {
+    if (args[0] === 'nowe') return renderEditor(null);
+    if (args[0]) return renderEditor(args[0], args[1] === 'kopia');
+    const items = S.data.listings.items;
+    const counts = { all: items.length };
+    STATUSES.forEach(s => { counts[s[0]] = items.filter(i => i.status === s[0]).length; });
+    view(
+      top('Ogłoszenia', 'Telefony widoczne w zakładce „Ogłoszenia” na stronie. Kupujący przechodzą stąd do Twojej oferty na OLX lub Allegro.',
+        '<a class="btn btn-ghost" href="../ogloszenia.html" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' +
+        '<a class="btn" href="#/ogloszenia/nowe">' + icon('plus') + 'Dodaj ogłoszenie</a>') +
+      '<div class="toolbar"><input class="input" id="lq" type="search" placeholder="Szukaj ogłoszenia…" value="' + esc(S.lf.q) + '">' +
+        '<div class="chips" id="lstat">' + [['all', 'Wszystkie']].concat(STATUSES).map(s =>
+          '<button type="button" class="chip' + (S.lf.status === s[0] ? ' active' : '') + '" data-st="' + s[0] + '">' + s[1] + ' · ' + (counts[s[0]] || 0) + '</button>').join('') +
+        '</div></div>' +
+      '<div class="rows" id="lrows"></div>');
+    renderRows();
+    $('#lq').addEventListener('input', e => { S.lf.q = e.target.value; renderRows(); });
+    $('#lstat').addEventListener('click', e => {
+      const b = e.target.closest('[data-st]');
+      if (!b) return;
+      S.lf.status = b.dataset.st;
+      document.querySelectorAll('#lstat .chip').forEach(c => c.classList.toggle('active', c === b));
+      renderRows();
+    });
+    $('#lrows').addEventListener('change', onRowChange);
+    $('#lrows').addEventListener('click', onRowClick);
+  }
+
+  function renderRows() {
+    const box = document.getElementById('lrows');
+    if (!box) return;
+    const q = S.lf.q.toLowerCase().trim();
+    const items = S.data.listings.items
+      .filter(i => S.lf.status === 'all' || i.status === S.lf.status)
+      .filter(i => !q || [i.title, i.model, i.storage, i.color].join(' ').toLowerCase().includes(q))
+      .slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    if (!S.data.listings.items.length) {
+      box.innerHTML = '<div class="empty"><div class="icon-box">' + icon('tag') + '</div><h3>Nie masz jeszcze ogłoszeń</h3>' +
+        '<p>Dodaj pierwszy telefon. Wystarczy link do oferty na OLX lub Allegro Lokalnie, zdjęcia i cena.</p>' +
+        '<div class="hero-actions"><a class="btn" href="#/ogloszenia/nowe">' + icon('plus') + 'Dodaj ogłoszenie</a></div></div>';
+      return;
+    }
+    if (!items.length) { box.innerHTML = '<div class="empty"><h3>Brak ogłoszeń w tym widoku</h3><p>Zmień filtr albo wyszukiwaną frazę.</p></div>'; return; }
+    box.innerHTML = items.map(it => {
+      const p = BS.platform(it.platform);
+      const img = assetUrl((it.images || [])[0]);
+      const url = BS.safeUrl(it.url);
+      return '<div class="row" data-id="' + esc(it.id) + '">' +
+        '<a class="thumb" href="#/ogloszenia/' + encodeURIComponent(it.id) + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : icon('smartphone')) + '</a>' +
+        '<div class="row-main"><b>' + esc(it.title || 'Bez tytułu') + '</b><div class="row-meta">' +
+          (it.platform && it.platform !== 'other' ? '<span class="tag ' + p.tag + '">' + esc(p.label) + '</span>' : '') +
+          (it.storage ? '<span>' + esc(it.storage) + '</span>' : '') +
+          (it.createdAt ? '<span>Dodano ' + esc(fmtDate(it.createdAt)) + '</span>' : '') +
+          (!url ? '<span style="color:var(--amber)">brak linku do oferty</span>' : '') +
+          ((it.images || []).length ? '' : '<span style="color:var(--amber)">brak zdjęć</span>') +
+        '</div></div>' +
+        '<div class="row-price">' + BS.price(it.price) + '</div>' +
+        '<div class="row-actions">' +
+          '<select class="select status-sel s-' + esc(it.status) + '" data-act="status" aria-label="Status">' +
+            STATUSES.map(s => '<option value="' + s[0] + '"' + (it.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select>' +
+          '<button type="button" class="ib' + (it.featured ? ' on' : '') + '" data-act="feature" title="' + (it.featured ? 'Polecane (kliknij, żeby wyłączyć)' : 'Oznacz jako polecane') + '">' + icon('star') + '</button>' +
+          '<a class="ib" href="#/ogloszenia/' + encodeURIComponent(it.id) + '" title="Edytuj">' + icon('edit') + '</a>' +
+          '<a class="ib" href="../ogloszenie.html?id=' + encodeURIComponent(it.id) + '" target="_blank" rel="noopener" title="Zobacz na stronie">' + icon('eye') + '</a>' +
+          (url ? '<a class="ib" href="' + esc(url) + '" target="_blank" rel="noopener" title="Otwórz ofertę w serwisie ' + esc(p.label) + '">' + icon('external') + '</a>' : '') +
+          '<a class="ib" href="#/ogloszenia/' + encodeURIComponent(it.id) + '/kopia" title="Duplikuj">' + icon('copy') + '</a>' +
+          '<button type="button" class="ib danger" data-act="delete" title="Usuń">' + icon('trash') + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function saveListings(newData, msg, extraFiles) {
+    const files = (extraFiles || []).concat([{ path: DOCS.listings, text: JSON.stringify(newData, null, 2) + '\n' }]);
+    const expect = {};
+    expect[DOCS.listings] = S.shas[DOCS.listings];
+    return runCommit(files, msg, expect, () => {
+      S.data.listings = newData;
+      S.shas[DOCS.listings] = files[files.length - 1].sha;
+      snapshot('listings');
+      updateNavCount();
+    });
+  }
+
+  function unusedImages(paths, exceptId, data) {
+    const used = new Set();
+    (data || S.data.listings).items.filter(x => x.id !== exceptId).forEach(x => (x.images || []).forEach(p => used.add(p)));
+    return paths.filter(p => p && p.startsWith('uploads/') && !used.has(p));
+  }
+
+  async function onRowChange(e) {
+    const sel = e.target.closest('[data-act="status"]');
+    if (!sel) return;
+    const id = sel.closest('.row').dataset.id;
+    const data = clone(S.data.listings);
+    const it = data.items.find(x => x.id === id);
+    it.status = sel.value;
+    it.updatedAt = new Date().toISOString();
+    const label = (STATUSES.find(s => s[0] === sel.value) || [])[1];
+    await saveListings(data, 'Panel: „' + it.title + '” → ' + label);
+    renderListings([]);
+  }
+
+  async function onRowClick(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.dataset.act === 'status') return;
+    const id = b.closest('.row').dataset.id;
+    const data = clone(S.data.listings);
+    const idx = data.items.findIndex(x => x.id === id);
+    const it = data.items[idx];
+    if (b.dataset.act === 'feature') {
+      it.featured = !it.featured;
+      await saveListings(data, 'Panel: „' + it.title + '” ' + (it.featured ? 'polecane' : 'bez wyróżnienia'));
+      renderListings([]);
+    }
+    if (b.dataset.act === 'delete') {
+      if (!(await confirmDialog('Usunąć ogłoszenie?', '„' + it.title + '” zniknie ze strony razem ze zdjęciami. Ogłoszenie na OLX/Allegro zostaje bez zmian.\n\nJeśli telefon się sprzedał, możesz zamiast tego ustawić status „Sprzedane”.', 'Usuń', true))) return;
+      data.items.splice(idx, 1);
+      const files = unusedImages(it.images || [], it.id, data).map(p => ({ path: p, remove: true }));
+      await saveListings(data, 'Panel: usunięto „' + it.title + '”', files);
+      renderListings([]);
+    }
+  }
+
+  /* ---------- Ogłoszenia: edytor ---------- */
+  function renderEditor(id, isCopy) {
+    const existing = id ? S.data.listings.items.find(i => i.id === id) : null;
+    if (id && !existing) {
+      view(top('Nie znaleziono ogłoszenia') + '<a class="btn" href="#/ogloszenia">Wróć do listy</a>');
+      return;
+    }
+    const now = new Date().toISOString();
+    const d = existing ? clone(existing) : {
+      title: '', price: '', oldPrice: '', category: 'iPhone', model: '', storage: '', color: '', condition: 'Bardzo dobry',
+      battery: '', warranty: '', location: '', description: '', features: '', platform: 'olx', url: '',
+      status: 'active', featured: false, images: []
+    };
+    if (Array.isArray(d.features)) d.features = d.features.join('\n');
+    const isNew = !existing || isCopy;
+    if (isNew) { d.id = rid('l'); d.createdAt = now; }
+    if (isCopy) { d.title = d.title + ' (kopia)'; d.url = ''; d.status = 'active'; }
+    const E = {
+      d, isNew, dirty: !!isCopy, saved: false, platformManual: !!existing,
+      images: (d.images || []).map(p => ({ path: p, url: assetUrl(p) })),
+      origImages: existing && !isCopy ? (existing.images || []).slice() : []
+    };
+    S.guard = () => E.dirty && !E.saved;
+
+    const modelNames = Array.from(new Set((S.data.calculator.models || []).map(m => m.name).filter(Boolean)));
+    const val = k => esc(d[k] == null ? '' : d[k]);
+    const opt = (list, cur) => list.map(x => {
+      const v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x;
+      return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>';
+    }).join('');
+
+    view(
+      top(isNew ? 'Nowe ogłoszenie' : 'Edycja ogłoszenia', '<a class="linkish" href="#/ogloszenia">← Wróć do listy</a>',
+        !isNew ? '<a class="btn btn-ghost" href="../ogloszenie.html?id=' + encodeURIComponent(d.id) + '" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' : '') +
+      '<div id="edErr"></div>' +
+      '<form class="editor" id="edForm" novalidate>' +
+        '<div>' +
+          '<div class="panel"><h2>Oferta w serwisie sprzedażowym</h2>' +
+            '<div class="field"><label for="e_url">Link do ogłoszenia na OLX / Allegro Lokalnie</label>' +
+              '<input class="input" id="e_url" data-f="url" type="url" inputmode="url" placeholder="https://www.olx.pl/d/oferta/…" value="' + val('url') + '">' +
+              '<div class="platform-detect" id="pDetect"></div></div>' +
+            '<div class="field"><span class="label">Serwis</span><div class="seg" id="pSeg">' + PLATFORM_OPTS.map(x =>
+              '<label><input type="radio" name="platform" value="' + x[0] + '"' + (d.platform === x[0] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') + '</div></div>' +
+          '</div>' +
+
+          '<div class="panel"><h2>Telefon</h2><div class="form-grid">' +
+            '<div class="field full"><label for="e_title">Tytuł <span class="req">*</span></label>' +
+              '<div style="display:flex;gap:8px"><input class="input" id="e_title" data-f="title" placeholder="np. iPhone 13 Pro 256 GB Grafitowy" value="' + val('title') + '">' +
+              '<button class="btn btn-ghost btn-sm" type="button" id="autoTitle" title="Utwórz tytuł z modelu, pamięci i koloru">' + icon('sparkles') + 'Utwórz</button></div></div>' +
+            '<div class="field"><label for="e_price">Cena <span class="req">*</span></label><div class="input-group"><input class="input" id="e_price" data-f="price" type="number" min="0" step="1" inputmode="numeric" value="' + val('price') + '"><span class="suffix">zł</span></div></div>' +
+            '<div class="field"><label for="e_old">Stara cena (przekreślona)</label><div class="input-group"><input class="input" id="e_old" data-f="oldPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="opcjonalnie" value="' + val('oldPrice') + '"><span class="suffix">zł</span></div></div>' +
+            '<div class="field"><label for="e_model">Model</label><input class="input" id="e_model" data-f="model" list="dlModels" value="' + val('model') + '"></div>' +
+            '<div class="field"><label for="e_storage">Pamięć</label><input class="input" id="e_storage" data-f="storage" list="dlSizes" placeholder="np. 128 GB" value="' + val('storage') + '"></div>' +
+            '<div class="field"><label for="e_color">Kolor</label><input class="input" id="e_color" data-f="color" value="' + val('color') + '"></div>' +
+            '<div class="field"><label for="e_battery">Kondycja baterii</label><div class="input-group"><input class="input" id="e_battery" data-f="battery" type="number" min="0" max="100" inputmode="numeric" value="' + val('battery') + '"><span class="suffix">%</span></div></div>' +
+            '<div class="field"><label for="e_cond">Stan</label><select class="select" id="e_cond" data-f="condition">' + opt([''].concat(CONDITIONS).map(x => [x, x || '—']), d.condition) + '</select></div>' +
+            '<div class="field"><label for="e_cat">Kategoria</label><select class="select" id="e_cat" data-f="category">' + opt(CATEGORIES.indexOf(d.category) < 0 && d.category ? [d.category].concat(CATEGORIES) : CATEGORIES, d.category) + '</select></div>' +
+            '<div class="field"><label for="e_war">Gwarancja</label><input class="input" id="e_war" data-f="warranty" placeholder="np. 14 dni rozruchowej" value="' + val('warranty') + '"></div>' +
+            '<div class="field"><label for="e_loc">Lokalizacja</label><input class="input" id="e_loc" data-f="location" placeholder="np. Warszawa / wysyłka" value="' + val('location') + '"></div>' +
+            '<div class="field full"><label for="e_desc">Opis</label><textarea class="textarea" id="e_desc" data-f="description" rows="6" placeholder="Stan, historia, co jest w zestawie…">' + val('description') + '</textarea></div>' +
+            '<div class="field full"><label for="e_feat">Najważniejsze informacje</label><textarea class="textarea" id="e_feat" data-f="features" rows="4" placeholder="Każda w nowej linii, np.&#10;Oryginalny ekran&#10;Face ID działa&#10;Pudełko i kabel w zestawie">' + val('features') + '</textarea><div class="help">Pokażą się jako lista z ptaszkami.</div></div>' +
+          '</div></div>' +
+
+          '<div class="panel"><h2>Zdjęcia</h2>' +
+            '<label class="dropzone" id="dz">' + icon('upload') + '<b>Dodaj zdjęcia</b><span>Kliknij albo przeciągnij tutaj. Pierwsze zdjęcie jest główne. Zdjęcia zostaną automatycznie zmniejszone.</span>' +
+              '<input type="file" accept="image/*" multiple hidden id="fileIn"></label>' +
+            '<div class="img-grid" id="imgGrid"></div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="editor-side">' +
+          '<div class="panel"><h2>Publikacja</h2>' +
+            '<div class="field"><span class="label">Status</span><div class="seg" id="stSeg">' + STATUSES.map(s =>
+              '<label><input type="radio" name="status" value="' + s[0] + '"' + (d.status === s[0] ? ' checked' : '') + '><span>' + s[1] + '</span></label>').join('') + '</div>' +
+              '<div class="help" style="margin-top:8px">„Ukryte” nie pokazuje się na stronie: przydatne jako szkic.</div></div>' +
+            '<div class="field"><label class="switch"><input type="checkbox" id="e_feat_on"' + (d.featured ? ' checked' : '') + '><span class="sw"></span>Polecane (wyżej na liście i na stronie głównej)</label></div>' +
+            '<button class="btn btn-lg btn-block" type="submit">' + icon('upload') + 'Zapisz i opublikuj</button>' +
+            (!isNew ? '<button class="btn btn-ghost btn-block" type="button" id="edDelete" style="margin-top:10px;color:#fca5a5">' + icon('trash') + 'Usuń ogłoszenie</button>' : '') +
+          '</div>' +
+          '<div class="panel"><h2>Podgląd karty</h2><div id="pvCard"></div></div>' +
+        '</div>' +
+      '</form>' +
+      '<datalist id="dlModels">' + modelNames.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
+      '<datalist id="dlSizes">' + ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB'].map(n => '<option value="' + n + '">').join('') + '</datalist>');
+
+    const form = $('#edForm');
+    function detect() {
+      const p = BS.detectPlatform(d.url);
+      const box = $('#pDetect');
+      if (!d.url) { box.innerHTML = ''; return; }
+      if (!BS.safeUrl(d.url)) { box.innerHTML = '<span style="color:var(--amber)">Link powinien zaczynać się od https://</span>'; return; }
+      box.innerHTML = p !== 'other'
+        ? icon('checkCircle', 'width="16" height="16" style="color:var(--green)"') + 'Rozpoznano: <b>' + esc(BS.platform(p).label) + '</b>'
+        : 'Nie rozpoznano serwisu. Wybierz go poniżej.';
+      if (!E.platformManual && p !== 'other') {
+        d.platform = p;
+        const r = form.querySelector('input[name="platform"][value="' + p + '"]');
+        if (r) r.checked = true;
+      }
+    }
+    function preview() {
+      const card = Object.assign({}, d, { price: Number(d.price) || 0, images: E.images.map(im => im.url) });
+      $('#pvCard').innerHTML = BS.listingCard(card);
+      const el = $('#pvCard .listing-card');
+      if (el) el.classList.add('in');
+    }
+    function renderImages() {
+      const g = $('#imgGrid');
+      g.innerHTML = E.images.map((im, i) =>
+        '<div class="img-item' + (im.isNew ? ' new' : '') + '"><img src="' + esc(im.url) + '" alt="">' +
+          (i === 0 ? '<span class="tag tag-featured main-badge">Główne</span>' : '') +
+          '<div class="img-actions">' +
+            '<button type="button" class="ib" data-im="left" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="W lewo">' + icon('chevronLeft') + '</button>' +
+            (i > 0 ? '<button type="button" class="ib" data-im="main" data-i="' + i + '" title="Ustaw jako główne">' + icon('star') + '</button>' : '') +
+            '<button type="button" class="ib" data-im="right" data-i="' + i + '"' + (i === E.images.length - 1 ? ' disabled' : '') + ' title="W prawo">' + icon('chevronRight') + '</button>' +
+            '<button type="button" class="ib danger" data-im="del" data-i="' + i + '" title="Usuń zdjęcie">' + icon('trash') + '</button>' +
+          '</div></div>').join('');
+      preview();
+    }
+    async function addFiles(files) {
+      files = Array.from(files || []).filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name));
+      if (!files.length) return;
+      const room = 15 - E.images.length;
+      if (room <= 0) { toast('Maksymalnie 15 zdjęć'); return; }
+      busy(true, 'Przygotowywanie zdjęć…');
+      try {
+        for (const f of files.slice(0, room)) {
+          const r = await processImage(f, { max: 1600, jpeg: true });
+          E.images.push({ isNew: true, base64: r.base64, ext: r.ext, url: r.url });
+        }
+        E.dirty = true;
+      } catch (err) {
+        busy(false);
+        alertDialog('Problem ze zdjęciem', err.message);
+      }
+      busy(false);
+      renderImages();
+    }
+
+    form.addEventListener('input', e => {
+      const k = e.target.dataset.f;
+      if (!k) return;
+      d[k] = e.target.value;
+      E.dirty = true;
+      if (k === 'url') detect();
+      preview();
+    });
+    form.addEventListener('change', e => {
+      const t = e.target;
+      if (t.dataset.f) { d[t.dataset.f] = t.value; E.dirty = true; preview(); }
+      if (t.name === 'platform') { d.platform = t.value; E.platformManual = true; E.dirty = true; preview(); }
+      if (t.name === 'status') { d.status = t.value; E.dirty = true; preview(); }
+      if (t.id === 'e_feat_on') { d.featured = t.checked; E.dirty = true; preview(); }
+      if (t.id === 'fileIn') { addFiles(t.files); t.value = ''; }
+    });
+    $('#autoTitle').addEventListener('click', () => {
+      const t = [d.model, d.storage, d.color].map(s => String(s || '').trim()).filter(Boolean).join(' ');
+      if (!t) { toast('Najpierw uzupełnij model, pamięć lub kolor'); return; }
+      d.title = t;
+      $('#e_title').value = t;
+      E.dirty = true;
+      preview();
+    });
+    $('#imgGrid').addEventListener('click', e => {
+      const b = e.target.closest('[data-im]');
+      if (!b) return;
+      const i = Number(b.dataset.i);
+      if (b.dataset.im === 'left') moveIn(E.images, i, -1);
+      if (b.dataset.im === 'right') moveIn(E.images, i, 1);
+      if (b.dataset.im === 'main') E.images.unshift(E.images.splice(i, 1)[0]);
+      if (b.dataset.im === 'del') E.images.splice(i, 1);
+      E.dirty = true;
+      renderImages();
+    });
+    const dz = $('#dz');
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, () => dz.classList.remove('over')));
+    dz.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+
+    if (!isNew) {
+      $('#edDelete').addEventListener('click', async () => {
+        if (!(await confirmDialog('Usunąć ogłoszenie?', '„' + d.title + '” zniknie ze strony razem ze zdjęciami. Ogłoszenie na OLX/Allegro zostaje bez zmian.', 'Usuń', true))) return;
+        const data = clone(S.data.listings);
+        data.items = data.items.filter(x => x.id !== d.id);
+        const files = unusedImages(E.origImages, d.id, data).map(p => ({ path: p, remove: true }));
+        if (await saveListings(data, 'Panel: usunięto „' + d.title + '”', files)) { E.saved = true; location.hash = '#/ogloszenia'; }
+      });
+    }
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const errs = [];
+      d.title = String(d.title || '').trim();
+      d.url = String(d.url || '').trim();
+      if (!d.title) errs.push('Wpisz tytuł ogłoszenia.');
+      if (!(Number(d.price) > 0)) errs.push('Podaj cenę większą od zera.');
+      if (d.url && !BS.safeUrl(d.url)) errs.push('Link do oferty musi zaczynać się od https://');
+      if (d.battery !== '' && d.battery != null && (Number(d.battery) < 0 || Number(d.battery) > 100)) errs.push('Kondycja baterii musi być w przedziale 0–100%.');
+      const errBox = $('#edErr');
+      if (errs.length) {
+        errBox.innerHTML = '<div class="err">' + errs.map(esc).join('<br>') + '</div>';
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      if (!d.url && d.status !== 'hidden' &&
+        !(await confirmDialog('Brak linku do oferty', 'Bez linku kupujący nie przejdą do OLX/Allegro: zobaczą tylko przycisk kontaktu. Zapisać mimo to?', 'Zapisz'))) return;
+      errBox.innerHTML = '';
+
+      const item = {
+        id: d.id, title: d.title, price: Number(d.price),
+        oldPrice: Number(d.oldPrice) > 0 ? Number(d.oldPrice) : null,
+        category: d.category || 'Inne', model: String(d.model || '').trim(), storage: String(d.storage || '').trim(),
+        color: String(d.color || '').trim(), condition: d.condition || '',
+        battery: d.battery === '' || d.battery == null ? null : Number(d.battery),
+        warranty: String(d.warranty || '').trim(), location: String(d.location || '').trim(),
+        description: String(d.description || '').trim(), features: String(d.features || '').trim(),
+        platform: d.platform || BS.detectPlatform(d.url), url: d.url,
+        status: d.status || 'active', featured: !!d.featured,
+        images: [], createdAt: d.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
+      };
+      const files = [];
+      const stamp = Date.now().toString(36);
+      item.images = E.images.map((im, i) => {
+        if (!im.isNew) return im.path;
+        im.newPath = 'uploads/listings/' + item.id + '/' + stamp + '-' + (i + 1) + '.' + im.ext;
+        files.push({ path: im.newPath, base64: im.base64 });
+        return im.newPath;
+      });
+      const data = clone(S.data.listings);
+      const idx = data.items.findIndex(x => x.id === item.id);
+      if (idx >= 0) data.items[idx] = item; else data.items.unshift(item);
+      unusedImages(E.origImages.filter(p => !item.images.includes(p)), item.id, data).forEach(p => files.push({ path: p, remove: true }));
+
+      const ok = await saveListings(data, 'Panel: ' + (idx >= 0 ? 'edycja' : 'nowe ogłoszenie') + ' „' + item.title + '”', files);
+      if (ok) {
+        E.images.forEach(im => { if (im.isNew) S.blobUrls[im.newPath] = im.url; });
+        E.saved = true;
+        location.hash = '#/ogloszenia';
+      }
+    });
+
+    detect();
+    renderImages();
+  }
+
+  /* ---------- Kalkulator ---------- */
+  function renderCalculator(args) {
+    const tab = args[0] || 'modele';
+    const tabs = [['modele', 'Modele i ceny'], ['opcje', 'Pytania i opcje'], ['bateria', 'Bateria'], ['ustawienia', 'Teksty i zasady']];
+    const head = top('Kalkulator wyceny', 'Ceny bazowe, pytania i dopłaty/potrącenia. Zmiany trafią na stronę po kliknięciu „Zapisz i opublikuj”.',
+      '<button class="btn btn-ghost" type="button" id="pvCalc">' + icon('eye') + 'Podgląd kalkulatora</button>') +
+      '<div class="tabs">' + tabs.map(t => '<a href="#/kalkulator/' + t[0] + '"' + (t[0] === tab ? ' class="active"' : '') + '>' + t[1] + '</a>').join('') + '</div>';
+    let body = '';
+    if (tab === 'modele') body = calcModels();
+    if (tab === 'opcje') body = calcGroups();
+    if (tab === 'bateria') body = calcBattery();
+    if (tab === 'ustawienia') body = calcSettings();
+    view(head + body, 'calculator');
+    $('#pvCalc').addEventListener('click', () => previewDoc('calculator', 'wycena.html'));
+    if (tab === 'modele') bindModels();
+  }
+
+  function modelCard(m, i, total) {
+    const sizes = Object.keys(m.prices || {}).sort((a, b) => Number(a) - Number(b));
+    const free = SIZES.filter(s => !sizes.includes(s));
+    return '<div class="model' + (m.active === false ? ' off' : '') + '">' +
+      '<div class="model-top">' +
+        '<label class="switch" title="Widoczny w kalkulatorze"><input type="checkbox" data-bind="models.' + i + '.active" data-rerender' + (m.active !== false ? ' checked' : '') + '><span class="sw"></span></label>' +
+        '<input class="input" data-bind="models.' + i + '.name" value="' + esc(m.name) + '" placeholder="Nazwa modelu, np. iPhone 16" aria-label="Nazwa modelu">' +
+        '<input class="input brand-in" data-bind="models.' + i + '.brand" value="' + esc(m.brand || '') + '" placeholder="Marka" list="dlBrands" aria-label="Marka">' +
+        '<div class="li-actions">' +
+          '<button type="button" class="ib" data-ma="up" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="Wyżej">' + icon('up') + '</button>' +
+          '<button type="button" class="ib" data-ma="down" data-i="' + i + '"' + (i === total - 1 ? ' disabled' : '') + ' title="Niżej">' + icon('down') + '</button>' +
+          '<button type="button" class="ib" data-ma="dup" data-i="' + i + '" title="Duplikuj">' + icon('copy') + '</button>' +
+          '<button type="button" class="ib danger" data-ma="del" data-i="' + i + '" title="Usuń model">' + icon('trash') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="prices">' + sizes.map(s =>
+        '<div class="price-in"><span>' + esc(BS.storageLabel(s)) + '<button type="button" data-ma="rmsize" data-i="' + i + '" data-size="' + esc(s) + '" title="Usuń wariant">×</button></span>' +
+        '<div class="input-group"><input class="input" type="number" min="0" step="10" data-type="number" data-bind="models.' + i + '.prices.' + esc(s) + '" value="' + esc(m.prices[s]) + '" placeholder="indyw." aria-label="Cena ' + esc(BS.storageLabel(s)) + '"><span class="suffix">zł</span></div></div>').join('') +
+        (free.length ? '<select class="select add-size" data-ma="addsize" data-i="' + i + '" aria-label="Dodaj wariant pamięci"><option value="">+ pamięć</option>' +
+          free.map(s => '<option value="' + s + '">' + BS.storageLabel(s) + '</option>').join('') + '</select>' : '') +
+      '</div></div>';
+  }
+
+  function modelListHtml() {
+    const C = S.data.calculator;
+    const q = S.cq.toLowerCase().trim();
+    const html = C.models.map((m, i) => (!q || [m.name, m.brand].join(' ').toLowerCase().includes(q)) ? modelCard(m, i, C.models.length) : '').join('');
+    return html || '<div class="empty"><h3>Brak modeli</h3><p>' + (q ? 'Nic nie pasuje do wyszukiwania.' : 'Dodaj pierwszy model.') + '</p></div>';
+  }
+
+  function calcModels() {
+    const C = S.data.calculator;
+    const brands = Array.from(new Set(C.models.map(m => m.brand).filter(Boolean)));
+    return '<div class="panel" style="padding:18px 20px">' +
+        '<p class="help" style="margin:0">Ceny bazowe dla telefonu w stanie „Dobry” z baterią bez potrąceń. Puste pole = „wycena indywidualna”. Przełącznik po lewej ukrywa model w kalkulatorze.</p>' +
+      '</div>' +
+      '<details class="panel" data-key="bulk"><summary><span class="icon-box">' + icon('sliders') + '</span><span>Zmień ceny hurtowo<small>Np. podnieś wszystkie ceny o 5% albo obniż modele Apple o 100 zł</small></span></summary><div class="pbody">' +
+        '<div class="bulk">' +
+          '<div class="field"><label for="bkScope">Zakres</label><select class="select" id="bkScope"><option value="all">Wszystkie modele</option>' +
+            brands.map(b => '<option value="b:' + esc(b) + '">Tylko ' + esc(b) + '</option>').join('') + '<option value="q">Tylko widoczne w wyszukiwaniu</option></select></div>' +
+          '<div class="field"><label for="bkDir">Zmiana</label><select class="select" id="bkDir"><option value="1">Podnieś o</option><option value="-1">Obniż o</option></select></div>' +
+          '<div class="field"><label for="bkVal">Wartość</label><input class="input" id="bkVal" type="number" min="0" value="5"></div>' +
+          '<div class="field"><label for="bkUnit">Jednostka</label><select class="select" id="bkUnit"><option value="pct">%</option><option value="zl">zł</option></select></div>' +
+          '<div class="field"><button class="btn" type="button" id="bkApply">Zastosuj</button></div>' +
+        '</div><p class="help">Ceny zostaną zaokrąglone do ' + (Number(C.settings && C.settings.roundTo) || 10) + ' zł. Możesz to cofnąć przyciskiem „Odrzuć”, dopóki nie zapiszesz.</p>' +
+      '</div></details>' +
+      '<div class="toolbar"><input class="input" id="cq" type="search" placeholder="Szukaj modelu…" value="' + esc(S.cq) + '">' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-ma="add">' + icon('plus') + 'Dodaj model</button></div>' +
+      '<div id="modelList">' + modelListHtml() + '</div>' +
+      '<div class="add-row"><button class="btn btn-ghost" type="button" data-ma="add">' + icon('plus') + 'Dodaj model</button></div>' +
+      '<datalist id="dlBrands">' + Array.from(new Set(brands.concat(['Apple', 'Samsung', 'Xiaomi', 'Google', 'OnePlus']))).map(b => '<option value="' + esc(b) + '">').join('') + '</datalist>';
+  }
+
+  function bindModels() {
+    const C = S.data.calculator;
+    $('#cq').addEventListener('input', e => { S.cq = e.target.value; $('#modelList').innerHTML = modelListHtml(); });
+    $('#modelList').addEventListener('change', e => {
+      const sel = e.target.closest('select[data-ma="addsize"]');
+      if (!sel || !sel.value) return;
+      const m = C.models[Number(sel.dataset.i)];
+      m.prices = m.prices || {};
+      m.prices[sel.value] = '';
+      const size = sel.value;
+      rerender();
+      updateSavebar();
+      const inp = document.querySelector('[data-bind="models.' + sel.dataset.i + '.prices.' + size + '"]');
+      if (inp) inp.focus();
+    });
+    $('#bkApply').addEventListener('click', async () => {
+      const scope = $('#bkScope').value, dir = Number($('#bkDir').value), v = Number($('#bkVal').value), unit = $('#bkUnit').value;
+      if (!(v > 0)) { toast('Podaj wartość większą od zera'); return; }
+      const q = S.cq.toLowerCase().trim();
+      const list = C.models.filter(m => scope === 'all' ? true : scope === 'q' ? (!q || [m.name, m.brand].join(' ').toLowerCase().includes(q)) : m.brand === scope.slice(2));
+      const desc = (dir > 0 ? 'Podnieść' : 'Obniżyć') + ' ceny o ' + v + (unit === 'pct' ? '%' : ' zł') + ' w ' + list.length + ' modelach?';
+      if (!(await confirmDialog('Zmiana cen', desc, 'Zastosuj'))) return;
+      const round = Number(C.settings && C.settings.roundTo) || 10;
+      let n = 0;
+      list.forEach(m => Object.keys(m.prices || {}).forEach(s => {
+        const p = Number(m.prices[s]);
+        if (m.prices[s] === '' || !isFinite(p)) return;
+        const np = unit === 'pct' ? p * (1 + dir * v / 100) : p + dir * v;
+        m.prices[s] = Math.max(0, Math.round(np / round) * round);
+        n++;
+      }));
+      rerender();
+      updateSavebar();
+      toast('Zmieniono ' + n + ' cen. Sprawdź i kliknij „Zapisz i opublikuj”.', 3500);
+    });
+  }
+
+  function calcGroups() {
+    const C = S.data.calculator;
+    const f = fields('calculator');
+    const unitSel = (p, cur) => '<select class="select unit" data-bind="' + p + '" aria-label="Jednostka"><option value="zl"' + (cur !== 'pct' ? ' selected' : '') + '>zł</option><option value="pct"' + (cur === 'pct' ? ' selected' : '') + '>%</option></select>';
+    return '<div class="panel" style="padding:18px 20px"><p class="help" style="margin:0">Każda sekcja to jedno pytanie w kalkulatorze. ' +
+        '<b>Zmiana ceny</b>: liczba dodatnia podnosi cenę, ujemna obniża (np. <span class="mono">-500</span>). Jednostka „%” liczy procent od ceny bazowej modelu.</p></div>' +
+      (C.groups || []).map((g, gi) => {
+        const single = g.type === 'single';
+        const P = 'groups.' + gi;
+        return '<div class="panel">' +
+          '<div class="panel-head"><h2>' + esc(g.title || 'Sekcja') + ' <span class="muted-2" style="font-size:14px;font-weight:600">· ' + (single ? 'jeden wybór' : 'wiele opcji') + '</span></h2>' +
+            '<div class="li-actions">' +
+              '<button type="button" class="ib" data-ga="up" data-g="' + gi + '"' + (gi === 0 ? ' disabled' : '') + ' title="Wyżej">' + icon('up') + '</button>' +
+              '<button type="button" class="ib" data-ga="down" data-g="' + gi + '"' + (gi === C.groups.length - 1 ? ' disabled' : '') + ' title="Niżej">' + icon('down') + '</button>' +
+              '<button type="button" class="ib danger" data-ga="del" data-g="' + gi + '" title="Usuń sekcję">' + icon('trash') + '</button>' +
+            '</div></div>' +
+          '<div class="form-grid">' +
+            f.text(P + '.title', 'Nazwa sekcji') +
+            f.select(P + '.type', 'Rodzaj', [['single', 'Jeden wybór (np. stan wizualny)'], ['multi', 'Wiele opcji (zaznaczanie)']], { rerender: true }) +
+            (!single ? f.text(P + '.gate', 'Pytanie wstępne (opcjonalne)', { ph: 'np. Czy telefon jest uszkodzony?', help: 'Jeśli wpiszesz pytanie, opcje pokażą się dopiero po wybraniu „Tak”.' }) +
+              f.text(P + '.note.label', 'Dodatkowe pole tekstowe (opcjonalne)', { ph: 'np. Inne uszkodzenie', help: 'Klient może dopisać coś własnymi słowami.' }) : '') +
+          '</div>' +
+          '<table class="opt-table"><thead><tr><th>Opcja</th>' + (single ? '<th>Opis pod opcją</th>' : '') + '<th>Zmiana ceny</th><th>Jedn.</th><th title="Zaznaczone domyślnie">Dom.</th><th></th></tr></thead><tbody>' +
+            (g.options || []).map((o, oi) => {
+              const OP = P + '.options.' + oi;
+              return '<tr>' +
+                '<td class="wide"><input class="input" data-bind="' + OP + '.label" value="' + esc(o.label) + '" placeholder="Nazwa opcji" aria-label="Nazwa opcji"></td>' +
+                (single ? '<td class="wide"><input class="input" data-bind="' + OP + '.hint" value="' + esc(o.hint || '') + '" placeholder="krótki opis" aria-label="Opis"></td>' : '') +
+                '<td><input class="input num" type="number" step="10" data-type="number" data-bind="' + OP + '.value" value="' + esc(o.value) + '" aria-label="Zmiana ceny"></td>' +
+                '<td>' + unitSel(OP + '.unit', o.unit) + '</td>' +
+                '<td><label class="switch" title="Zaznaczone domyślnie"><input type="checkbox" data-bind="' + OP + '.default"' + (o.default ? ' checked' : '') + (single ? ' data-single="' + P + '.options"' : '') + '><span class="sw"></span></label></td>' +
+                '<td><div class="li-actions">' +
+                  '<button type="button" class="ib" data-oa="up" data-g="' + gi + '" data-o="' + oi + '"' + (oi === 0 ? ' disabled' : '') + ' title="Wyżej">' + icon('up') + '</button>' +
+                  '<button type="button" class="ib" data-oa="down" data-g="' + gi + '" data-o="' + oi + '"' + (oi === g.options.length - 1 ? ' disabled' : '') + ' title="Niżej">' + icon('down') + '</button>' +
+                  '<button type="button" class="ib danger" data-oa="del" data-g="' + gi + '" data-o="' + oi + '" title="Usuń opcję">' + icon('trash') + '</button>' +
+                '</div></td></tr>';
+            }).join('') +
+          '</tbody></table>' +
+          '<div class="add-row"><button type="button" class="btn btn-ghost btn-sm" data-oa="add" data-g="' + gi + '">' + icon('plus') + 'Dodaj opcję</button></div>' +
+        '</div>';
+      }).join('') +
+      '<div class="add-row"><button type="button" class="btn btn-ghost" data-ga="add">' + icon('plus') + 'Dodaj nową sekcję pytań</button></div>';
+  }
+
+  function calcBattery() {
+    const f = fields('calculator');
+    const C = S.data.calculator;
+    if (!C.battery) C.battery = { enabled: true, label: 'Kondycja baterii', min: 50, default: 90, tiers: [] };
+    return '<div class="panel"><h2>Kondycja baterii</h2>' +
+      f.toggle('battery.enabled', 'Pytaj o kondycję baterii') +
+      '<div class="form-grid three">' +
+        f.text('battery.label', 'Nazwa w kalkulatorze') +
+        f.num('battery.min', 'Najniższa wartość suwaka', { min: 0, max: 99, suffix: '%' }) +
+        f.num('battery.default', 'Wartość startowa', { min: 0, max: 100, suffix: '%' }) +
+      '</div></div>' +
+      '<div class="panel"><h2>Progi potrąceń</h2><p class="help">Liczy się najniższy próg, poniżej którego jest bateria. Np. bateria 75% przy progach 70/80/85/90 → próg „poniżej 80%”.</p>' +
+      listEd('calculator', 'battery.tiers', p =>
+        '<div class="form-grid three">' +
+          f.num(p + '.below', 'Poniżej', { min: 1, max: 100, suffix: '%' }) +
+          f.num(p + '.value', 'Zmiana ceny', { step: 10 }) +
+          f.select(p + '.unit', 'Jednostka', [['zl', 'zł'], ['pct', '% ceny bazowej']]) +
+        '</div>',
+        () => ({ below: 80, value: -100, unit: 'zl' }),
+        { add: 'Dodaj próg', sum: t => 'Poniżej ' + t.below + '% → ' + t.value + (t.unit === 'pct' ? '%' : ' zł') }) +
+      '</div>';
+  }
+
+  function calcSettings() {
+    const f = fields('calculator');
+    return '<div class="panel"><h2>Zasady liczenia</h2><div class="form-grid three">' +
+        f.num('settings.minPrice', 'Minimalna cena skupu', { min: 0, suffix: 'zł', help: 'Wycena nigdy nie spadnie poniżej tej kwoty.' }) +
+        f.num('settings.roundTo', 'Zaokrąglaj do', { min: 1, suffix: 'zł' }) +
+        f.text('settings.currency', 'Waluta') +
+      '</div></div>' +
+      '<div class="panel"><h2>Teksty na stronie wyceny</h2><div class="form-grid">' +
+        f.text('texts.badge', 'Etykieta nad tytułem') +
+        f.text('texts.title', 'Tytuł') +
+        f.area('texts.subtitle', 'Podtytuł', { cls: 'full', rows: 2 }) +
+        f.area('texts.disclaimer', 'Informacja pod ceną', { cls: 'full', rows: 3 }) +
+        f.area('texts.noPrice', 'Tekst, gdy brak ceny (wycena indywidualna)', { cls: 'full', rows: 2 }) +
+      '</div></div>';
+  }
+
+  /* ---------- Treść strony ---------- */
+  function section(key, ico, title, sub, body, open) {
+    return '<details class="panel" data-key="' + key + '"' + (open ? ' open' : '') + '><summary><span class="icon-box">' + icon(ico) + '</span><span>' + esc(title) +
+      (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></summary><div class="pbody">' + body + '</div></details>';
+  }
+
+  function renderContent() {
+    const f = fields('site');
+    const iconCards = (p, add) => listEd('site', p, q =>
+      '<div class="form-grid">' + f.icon(q + '.icon', 'Ikona') + f.text(q + '.title', 'Tytuł', { sum: true }) + f.area(q + '.text', 'Opis', { cls: 'full', rows: 2 }) + '</div>',
+      () => ({ icon: 'check', title: 'Nowa pozycja', text: '' }), { add, sum: x => x.title });
+    view(
+      top('Treść strony', 'Teksty, zdjęcia i sekcje strony głównej.',
+        '<button class="btn btn-ghost" type="button" id="pvSite">' + icon('eye') + 'Podgląd strony</button>') +
+      section('hero', 'sparkles', 'Sekcja powitalna', 'Duży nagłówek na górze strony głównej',
+        '<div class="form-grid">' +
+          f.text('hero.badge', 'Etykieta nad nagłówkiem', { cls: 'full' }) +
+          f.text('hero.titleTop', 'Nagłówek: początek') +
+          f.text('hero.titleAccent', 'Nagłówek: wyróżnione słowo (kolorowe)') +
+          f.text('hero.titleBottom', 'Nagłówek: druga linia', { cls: 'full' }) +
+          f.area('hero.text', 'Tekst pod nagłówkiem', { cls: 'full', rows: 4 }) +
+          f.text('hero.primaryCta', 'Przycisk główny (wycena)') +
+          f.text('hero.secondaryCta', 'Przycisk drugi (ogłoszenia)') +
+          f.lines('hero.chips', 'Krótkie zalety pod przyciskami', { cls: 'full' }) +
+          f.image('hero.image', 'Zdjęcie telefonu', { cls: 'full' }) +
+        '</div><h3 style="font-size:15px;margin:10px 0 10px">Pływające karteczki przy zdjęciu (max 2)</h3>' +
+        listEd('site', 'hero.cards', q => '<div class="form-grid three">' + f.icon(q + '.icon', 'Ikona') + f.text(q + '.title', 'Tytuł', { sum: true }) + f.text(q + '.text', 'Podpis') + '</div>',
+          () => ({ icon: 'check', title: 'Nowa', text: '' }), { add: 'Dodaj karteczkę', sum: x => x.title }), true) +
+      section('stats', 'award', 'Liczby', 'Pasek ze statystykami pod sekcją powitalną',
+        listEd('site', 'stats', q => '<div class="form-grid">' + f.text(q + '.value', 'Wartość (np. 1000+)', { sum: true }) + f.text(q + '.label', 'Opis') + '</div>',
+          () => ({ value: '100+', label: '' }), { add: 'Dodaj liczbę', sum: x => x.value + ' · ' + x.label })) +
+      section('buy', 'smartphone', 'Co skupujemy', '',
+        '<div class="form-grid">' + f.text('buy.title', 'Tytuł sekcji') + f.text('buy.subtitle', 'Podtytuł') + '</div>' + iconCards('buy.items', 'Dodaj kafelek')) +
+      section('steps', 'checkCircle', 'Jak działa wycena', 'Ponumerowane kroki',
+        '<div class="form-grid">' + f.text('steps.title', 'Tytuł sekcji') + f.text('steps.subtitle', 'Podtytuł') + '</div>' +
+        listEd('site', 'steps.items', q => '<div class="form-grid">' + f.text(q + '.title', 'Tytuł kroku', { sum: true }) + f.text(q + '.text', 'Opis') + '</div>',
+          () => ({ title: 'Nowy krok', text: '' }), { add: 'Dodaj krok', sum: x => x.title })) +
+      section('features', 'shield', 'Dlaczego my', 'Zalety BanSwap Team',
+        '<div class="form-grid">' + f.text('features.title', 'Tytuł sekcji') + f.text('features.subtitle', 'Podtytuł') + '</div>' + iconCards('features.items', 'Dodaj zaletę')) +
+      section('listingsSection', 'tag', 'Sekcja ogłoszeń', 'Nagłówek zakładki „Ogłoszenia” i podgląd na stronie głównej',
+        '<div class="form-grid">' + f.text('listingsSection.title', 'Tytuł') + f.text('listingsSection.subtitle', 'Podtytuł') + '</div>' +
+        f.toggle('listingsSection.showSold', 'Pozwól pokazać sprzedane telefony (przełącznik „Pokaż sprzedane”)', { help: 'Sprzedane telefony budują zaufanie: widać, że sprzedajesz regularnie.' })) +
+      section('faq', 'chat', 'FAQ', 'Najczęstsze pytania',
+        f.text('faq.title', 'Tytuł sekcji') +
+        listEd('site', 'faq.items', q => f.text(q + '.q', 'Pytanie', { sum: true }) + f.area(q + '.a', 'Odpowiedź', { rows: 3 }),
+          () => ({ q: 'Nowe pytanie?', a: '' }), { add: 'Dodaj pytanie', sum: x => x.q })) +
+      section('cta', 'bolt', 'Wezwanie do działania', 'Duży baner nad sekcją kontaktu',
+        '<div class="form-grid">' + f.text('cta.title', 'Tytuł') + f.text('cta.button', 'Tekst przycisku') + f.area('cta.text', 'Tekst', { cls: 'full', rows: 2 }) + '</div>') +
+      section('brand', 'star', 'Marka, SEO i stopka', 'Nazwa, logo, opis w Google',
+        '<div class="form-grid">' +
+          f.text('brand.name', 'Nazwa firmy') +
+          f.text('footer.text', 'Tekst w stopce') +
+          f.text('seo.title', 'Tytuł strony w Google', { cls: 'full' }) +
+          f.area('seo.description', 'Opis strony w Google', { cls: 'full', rows: 2, help: 'Najlepiej 120–160 znaków.' }) +
+          f.image('brand.logo', 'Logo', { cls: 'full', max: 512, help: 'Kwadratowe logo, najlepiej SVG lub PNG.' }) +
+        '</div>'),
+      'site');
+    $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+  }
+
+  /* ---------- Kontakt i linki ---------- */
+  function renderContact() {
+    const f = fields('site');
+    const S2 = S.data.site;
+    if (!S2.announcement) S2.announcement = { enabled: false, text: '', link: '' };
+    if (!S2.marketplaces) S2.marketplaces = {};
+    if (!S2.contact) S2.contact = {};
+    view(
+      top('Kontakt i linki', 'Dane kontaktowe, profile na OLX/Allegro, social media i pasek z ogłoszeniem.',
+        '<button class="btn btn-ghost" type="button" id="pvSite">' + icon('eye') + 'Podgląd strony</button>') +
+      '<div class="panel"><h2>Pasek z ogłoszeniem</h2><p class="help">Kolorowy pasek nad menu na każdej stronie, np. „Do niedzieli płacimy +200 zł za iPhone 15 Pro”.</p>' +
+        f.toggle('announcement.enabled', 'Pokazuj pasek') +
+        '<div class="form-grid">' + f.text('announcement.text', 'Treść') + f.text('announcement.link', 'Link (opcjonalnie)', { ph: 'np. wycena.html albo https://…' }) + '</div></div>' +
+      '<div class="panel"><h2>Dane kontaktowe</h2><p class="help">Puste pola nie pokazują się na stronie.</p><div class="form-grid">' +
+        f.text('contact.phone', 'Telefon', { type: 'tel', ph: 'np. 500 600 700' }) +
+        f.text('contact.email', 'E-mail', { type: 'email' }) +
+        f.text('contact.whatsapp', 'WhatsApp (numer)', { type: 'tel', help: 'Przycisk „Zapytaj na WhatsApp” przy ogłoszeniach i w wycenie.' }) +
+        f.text('contact.messenger', 'Messenger (link)', { ph: 'https://m.me/twoja-strona' }) +
+        f.text('contact.city', 'Lokalizacja', { ph: 'np. Warszawa i okolice / wysyłka' }) +
+        f.text('contact.hours', 'Godziny kontaktu', { ph: 'np. pon–sob 9–20' }) +
+      '</div></div>' +
+      '<div class="panel"><h2>Formularz zgłoszeń z kalkulatora</h2>' +
+        '<p class="help">Bez ustawień formularz otwiera program pocztowy klienta z gotową wiadomością na Twój e-mail (pole wyżej). ' +
+        'Żeby zgłoszenia przychodziły automatycznie, załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres.</p>' +
+        f.text('contact.formEndpoint', 'Adres formularza (opcjonalnie)', { ph: 'https://formspree.io/f/xxxxxxx' }) + '</div>' +
+      '<div class="panel"><h2>Profile sprzedażowe</h2><p class="help">Linki do Twoich profili ze wszystkimi ofertami. Pokażą się pod listą ogłoszeń i w stopce.</p><div class="form-grid">' +
+        f.text('marketplaces.olx', 'Profil OLX', { ph: 'https://www.olx.pl/oferty/uzytkownik/…' }) +
+        f.text('marketplaces.allegroLokalnie', 'Profil Allegro Lokalnie', { ph: 'https://allegrolokalnie.pl/uzytkownik/…' }) +
+        f.text('marketplaces.allegro', 'Profil Allegro', { ph: 'https://allegro.pl/uzytkownik/…' }) +
+      '</div></div>' +
+      '<div class="panel"><h2>Social media</h2>' +
+        listEd('site', 'social', q => '<div class="form-grid">' + f.text(q + '.name', 'Nazwa', { sum: true }) + f.text(q + '.url', 'Link', { ph: 'https://…' }) + '</div>',
+          () => ({ name: 'YouTube', url: '' }), { add: 'Dodaj profil', sum: x => x.name + (x.url ? '' : ' (bez linku, ukryte)') }) +
+      '</div>',
+      'site');
+    $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+  }
+
+  /* ---------- Ustawienia ---------- */
+  function renderSettings() {
+    const adminUrl = location.href.split('#')[0];
+    view(
+      top('Ustawienia', 'Hasło, token GitHub i to urządzenie.') +
+      '<div class="cols"><div>' +
+        '<div class="panel"><h2>Zmień hasło</h2><form id="pwForm">' +
+          '<div class="field"><label for="pOld">Obecne hasło</label><input class="input" id="pOld" type="password" autocomplete="current-password"></div>' +
+          '<div class="form-grid"><div class="field"><label for="pN1">Nowe hasło</label><input class="input" id="pN1" type="password" autocomplete="new-password"></div>' +
+          '<div class="field"><label for="pN2">Powtórz nowe hasło</label><input class="input" id="pN2" type="password" autocomplete="new-password"></div></div>' +
+          '<div id="pwMsg"></div><button class="btn" type="submit">' + icon('lock') + 'Zmień hasło</button></form></div>' +
+        '<div class="panel"><h2>Nowy token GitHub</h2><p class="help">Gdy token wygaśnie albo chcesz go zmienić. Utwórz nowy na <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#93c5fd">GitHubie</a> (Contents: Read and write).</p><form id="tkForm">' +
+          '<div class="field"><label for="tNew">Nowy token</label><input class="input mono" id="tNew" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>' +
+          '<div class="field"><label for="tPw">Obecne hasło do panelu</label><input class="input" id="tPw" type="password" autocomplete="current-password"></div>' +
+          '<div id="tkMsg"></div><button class="btn" type="submit">Zapisz token</button></form></div>' +
+      '</div><div>' +
+        '<div class="panel"><h2>Jak wejść do panelu</h2>' +
+          '<p class="help" style="margin:0 0 10px">Panel nie jest podlinkowany na stronie. Dodaj ten adres do zakładek:</p>' +
+          '<div class="mono" style="padding:12px;border-radius:12px;background:rgba(0,0,0,.3);word-break:break-all">' + esc(adminUrl) + '</div>' +
+          '<p class="help" style="margin:12px 0 0">Ukryty skrót: na dowolnej stronie kliknij 5 razy szybko w napis „©” w stopce.</p></div>' +
+        '<div class="panel"><h2>Repozytorium</h2><p class="help" style="margin:0">Zmiany zapisywane są w <b>' + esc(S.repo.owner + '/' + S.repo.repo) + '</b> (gałąź ' + esc(S.repo.branch) + ').</p></div>' +
+        '<div class="panel"><h2>To urządzenie</h2><p class="help">„Zapomnij to urządzenie” usuwa zaszyfrowany token z tej przeglądarki. Przy następnym logowaniu trzeba będzie wkleić token ponownie.</p>' +
+          '<div class="adm-actions"><button class="btn btn-ghost" type="button" id="sOut">' + icon('logout') + 'Wyloguj</button>' +
+          '<button class="btn btn-danger" type="button" id="sForget">Zapomnij to urządzenie</button></div></div>' +
+      '</div></div>');
+
+    $('#pwForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const msg = $('#pwMsg');
+      const p1 = $('#pN1').value, p2 = $('#pN2').value;
+      if (p1.length < 6) { msg.innerHTML = '<div class="err">Nowe hasło musi mieć co najmniej 6 znaków.</div>'; return; }
+      if (p1 !== p2) { msg.innerHTML = '<div class="err">Nowe hasła nie są takie same.</div>'; return; }
+      try {
+        const token = await decryptToken(getVault(), $('#pOld').value);
+        localStorage.setItem(VAULT_KEY, JSON.stringify(await encryptToken(token, p1)));
+        e.target.reset();
+        msg.innerHTML = '<div class="ok-box">Hasło zostało zmienione.</div>';
+      } catch (err) {
+        msg.innerHTML = '<div class="err">Obecne hasło jest nieprawidłowe.</div>';
+      }
+    });
+    $('#tkForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const msg = $('#tkMsg');
+      const token = $('#tNew').value.trim();
+      if (!token) { msg.innerHTML = '<div class="err">Wklej nowy token.</div>'; return; }
+      try { await decryptToken(getVault(), $('#tPw').value); } catch (err) {
+        msg.innerHTML = '<div class="err">Hasło do panelu jest nieprawidłowe.</div>';
+        return;
+      }
+      const old = S.token;
+      S.token = token;
+      try {
+        await gh(R());
+      } catch (err) {
+        S.token = old;
+        msg.innerHTML = '<div class="err">' + esc(err instanceof AuthError ? 'GitHub odrzucił ten token.' : friendlyError(err)) + '</div>';
+        return;
+      }
+      localStorage.setItem(VAULT_KEY, JSON.stringify(await encryptToken(token, $('#tPw').value)));
+      sessionStorage.setItem(SESSION_KEY, token);
+      e.target.reset();
+      msg.innerHTML = '<div class="ok-box">Nowy token działa i został zapisany.</div>';
+    });
+    $('#sOut').addEventListener('click', logout);
+    $('#sForget').addEventListener('click', async () => {
+      if (!(await confirmDialog('Zapomnieć to urządzenie?', 'Zaszyfrowany token zostanie usunięty z tej przeglądarki. Sam token na GitHubie nadal będzie działał (możesz go tam usunąć).', 'Zapomnij', true))) return;
+      localStorage.removeItem(VAULT_KEY);
+      logout();
+    });
+  }
+
+  /* ---------- Start ---------- */
+  if (!window.crypto || !crypto.subtle) {
+    loginShell('<h1>Panel niedostępny</h1><p>Panel działa tylko przez bezpieczne połączenie (https). Otwórz go pod adresem strony na GitHub Pages.</p>');
+    return;
+  }
+  const saved = sessionStorage.getItem(SESSION_KEY);
+  if (saved) { S.token = saved; startApp(); } else renderLogin();
+})();

@@ -1,0 +1,520 @@
+{
+  "texts": {
+    "badge": "Skup iPhone'ów i Androidów",
+    "title": "Wycena telefonu",
+    "subtitle": "Odpowiedz na kilka pytań, a od razu zobaczysz orientacyjną cenę. Odkupujemy telefony w całej Polsce.",
+    "disclaimer": "Wycena została wygenerowana automatycznie. Ostateczna cena może się różnić po oględzinach urządzenia oraz weryfikacji jego stanu technicznego.",
+    "noPrice": "Ten wariant wyceniamy indywidualnie. Wyślij zgłoszenie, a odezwiemy się z ofertą."
+  },
+  "settings": {
+    "minPrice": 100,
+    "roundTo": 10,
+    "currency": "zł"
+  },
+  "battery": {
+    "enabled": true,
+    "label": "Kondycja baterii",
+    "min": 50,
+    "default": 90,
+    "tiers": [
+      {
+        "below": 70,
+        "value": -600,
+        "unit": "zl"
+      },
+      {
+        "below": 80,
+        "value": -400,
+        "unit": "zl"
+      },
+      {
+        "below": 85,
+        "value": -250,
+        "unit": "zl"
+      },
+      {
+        "below": 90,
+        "value": -100,
+        "unit": "zl"
+      }
+    ]
+  },
+  "models": [
+    {
+      "id": "iphone-11",
+      "brand": "Apple",
+      "name": "iPhone 11",
+      "active": true,
+      "prices": {
+        "64": 900,
+        "128": 1000,
+        "256": 1100
+      }
+    },
+    {
+      "id": "iphone-11-pro",
+      "brand": "Apple",
+      "name": "iPhone 11 Pro",
+      "active": true,
+      "prices": {
+        "64": 1200,
+        "256": 1400,
+        "512": 1550
+      }
+    },
+    {
+      "id": "iphone-11-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 11 Pro Max",
+      "active": true,
+      "prices": {
+        "64": 1450,
+        "256": 1650,
+        "512": 1800
+      }
+    },
+    {
+      "id": "iphone-12",
+      "brand": "Apple",
+      "name": "iPhone 12",
+      "active": true,
+      "prices": {
+        "64": 1350,
+        "128": 1450,
+        "256": 1600
+      }
+    },
+    {
+      "id": "iphone-12-mini",
+      "brand": "Apple",
+      "name": "iPhone 12 mini",
+      "active": true,
+      "prices": {
+        "64": 1300,
+        "128": 1400,
+        "256": 1500
+      }
+    },
+    {
+      "id": "iphone-12-pro",
+      "brand": "Apple",
+      "name": "iPhone 12 Pro",
+      "active": true,
+      "prices": {
+        "128": 1800,
+        "256": 1950,
+        "512": 2200
+      }
+    },
+    {
+      "id": "iphone-12-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 12 Pro Max",
+      "active": true,
+      "prices": {
+        "128": 2200,
+        "256": 2400,
+        "512": 2600
+      }
+    },
+    {
+      "id": "iphone-13",
+      "brand": "Apple",
+      "name": "iPhone 13",
+      "active": true,
+      "prices": {
+        "128": 1900,
+        "256": 2100,
+        "512": 2400
+      }
+    },
+    {
+      "id": "iphone-13-mini",
+      "brand": "Apple",
+      "name": "iPhone 13 mini",
+      "active": true,
+      "prices": {
+        "128": 1800,
+        "256": 2000,
+        "512": 2300
+      }
+    },
+    {
+      "id": "iphone-13-pro",
+      "brand": "Apple",
+      "name": "iPhone 13 Pro",
+      "active": true,
+      "prices": {
+        "128": 2600,
+        "256": 2800,
+        "512": 3100,
+        "1024": 3400
+      }
+    },
+    {
+      "id": "iphone-13-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 13 Pro Max",
+      "active": true,
+      "prices": {
+        "128": 2900,
+        "256": 3200,
+        "512": 3500,
+        "1024": 3800
+      }
+    },
+    {
+      "id": "iphone-14",
+      "brand": "Apple",
+      "name": "iPhone 14",
+      "active": true,
+      "prices": {
+        "128": 2600,
+        "256": 2800,
+        "512": 3100
+      }
+    },
+    {
+      "id": "iphone-14-plus",
+      "brand": "Apple",
+      "name": "iPhone 14 Plus",
+      "active": true,
+      "prices": {
+        "128": 3000,
+        "256": 3300,
+        "512": 3600
+      }
+    },
+    {
+      "id": "iphone-14-pro",
+      "brand": "Apple",
+      "name": "iPhone 14 Pro",
+      "active": true,
+      "prices": {
+        "128": 3500,
+        "256": 3800,
+        "512": 4200,
+        "1024": 4600
+      }
+    },
+    {
+      "id": "iphone-14-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 14 Pro Max",
+      "active": true,
+      "prices": {
+        "128": 3900,
+        "256": 4300,
+        "512": 4700,
+        "1024": 5200
+      }
+    },
+    {
+      "id": "iphone-15",
+      "brand": "Apple",
+      "name": "iPhone 15",
+      "active": true,
+      "prices": {
+        "128": 3400,
+        "256": 3700,
+        "512": 4100
+      }
+    },
+    {
+      "id": "iphone-15-plus",
+      "brand": "Apple",
+      "name": "iPhone 15 Plus",
+      "active": true,
+      "prices": {
+        "128": 3800,
+        "256": 4100,
+        "512": 4500
+      }
+    },
+    {
+      "id": "iphone-15-pro",
+      "brand": "Apple",
+      "name": "iPhone 15 Pro",
+      "active": true,
+      "prices": {
+        "128": 4500,
+        "256": 4900,
+        "512": 5400,
+        "1024": 5900
+      }
+    },
+    {
+      "id": "iphone-15-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 15 Pro Max",
+      "active": true,
+      "prices": {
+        "256": 5300,
+        "512": 5800,
+        "1024": 6400
+      }
+    },
+    {
+      "id": "iphone-16",
+      "brand": "Apple",
+      "name": "iPhone 16",
+      "active": true,
+      "prices": {
+        "128": 4300,
+        "256": 4700,
+        "512": 5200
+      }
+    },
+    {
+      "id": "iphone-16-plus",
+      "brand": "Apple",
+      "name": "iPhone 16 Plus",
+      "active": true,
+      "prices": {
+        "128": 4900,
+        "256": 5300,
+        "512": 5800
+      }
+    },
+    {
+      "id": "iphone-16-pro",
+      "brand": "Apple",
+      "name": "iPhone 16 Pro",
+      "active": true,
+      "prices": {
+        "128": 6000,
+        "256": 6500,
+        "512": 7000,
+        "1024": 7600
+      }
+    },
+    {
+      "id": "iphone-16-pro-max",
+      "brand": "Apple",
+      "name": "iPhone 16 Pro Max",
+      "active": true,
+      "prices": {
+        "256": 7400,
+        "512": 8000,
+        "1024": 8700
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "condition",
+      "title": "Stan wizualny",
+      "type": "single",
+      "options": [
+        {
+          "id": "new",
+          "label": "Jak nowy",
+          "value": 200,
+          "unit": "zl",
+          "hint": "Brak śladów użytkowania"
+        },
+        {
+          "id": "verygood",
+          "label": "Bardzo dobry",
+          "value": 100,
+          "unit": "zl",
+          "hint": "Minimalne, ledwo widoczne ślady"
+        },
+        {
+          "id": "good",
+          "label": "Dobry",
+          "value": 0,
+          "unit": "zl",
+          "hint": "Drobne rysy widoczne pod światło",
+          "default": true
+        },
+        {
+          "id": "average",
+          "label": "Średni",
+          "value": -250,
+          "unit": "zl",
+          "hint": "Wyraźne rysy i otarcia"
+        },
+        {
+          "id": "bad",
+          "label": "Mocno zużyty",
+          "value": -600,
+          "unit": "zl",
+          "hint": "Głębokie rysy, odpryski, wgniecenia"
+        }
+      ]
+    },
+    {
+      "id": "damage",
+      "title": "Uszkodzenia",
+      "type": "multi",
+      "gate": "Czy telefon jest uszkodzony?",
+      "note": {
+        "label": "Inne uszkodzenie",
+        "placeholder": "Opisz uszkodzenie..."
+      },
+      "options": [
+        {
+          "id": "crackedScreen",
+          "label": "Rozbity ekran",
+          "value": -500,
+          "unit": "zl"
+        },
+        {
+          "id": "screenScratches",
+          "label": "Rysy na ekranie",
+          "value": -100,
+          "unit": "zl"
+        },
+        {
+          "id": "backGlass",
+          "label": "Uszkodzony tył",
+          "value": -200,
+          "unit": "zl"
+        },
+        {
+          "id": "frameDamage",
+          "label": "Wgnieciona ramka",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "faceIdBroken",
+          "label": "Face ID nie działa",
+          "value": -400,
+          "unit": "zl"
+        },
+        {
+          "id": "trueToneBroken",
+          "label": "True Tone nie działa",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "cameraBroken",
+          "label": "Aparat nie działa",
+          "value": -300,
+          "unit": "zl"
+        },
+        {
+          "id": "speakerBroken",
+          "label": "Głośnik nie działa",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "microphoneBroken",
+          "label": "Mikrofon nie działa",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "chargingBroken",
+          "label": "Problem z ładowaniem",
+          "value": -250,
+          "unit": "zl"
+        },
+        {
+          "id": "pixelsBroken",
+          "label": "Martwe piksele",
+          "value": -200,
+          "unit": "zl"
+        },
+        {
+          "id": "waterDamage",
+          "label": "Zalany",
+          "value": -600,
+          "unit": "zl"
+        },
+        {
+          "id": "deadPhone",
+          "label": "Nie włącza się",
+          "value": -1000,
+          "unit": "zl"
+        },
+        {
+          "id": "bootloop",
+          "label": "Bootloop",
+          "value": -500,
+          "unit": "zl"
+        }
+      ]
+    },
+    {
+      "id": "repairs",
+      "title": "Naprawy",
+      "type": "multi",
+      "gate": "Czy telefon był naprawiany?",
+      "note": {
+        "label": "Inna wymieniona część",
+        "placeholder": "Np. taśma Face ID"
+      },
+      "options": [
+        {
+          "id": "screenReplaced",
+          "label": "Wymieniony ekran",
+          "value": -250,
+          "unit": "zl"
+        },
+        {
+          "id": "batteryReplaced",
+          "label": "Wymieniona bateria",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "cameraReplaced",
+          "label": "Wymieniony aparat",
+          "value": -150,
+          "unit": "zl"
+        },
+        {
+          "id": "backReplaced",
+          "label": "Wymieniona tylna szybka",
+          "value": -100,
+          "unit": "zl"
+        },
+        {
+          "id": "housingReplaced",
+          "label": "Wymieniona obudowa",
+          "value": -100,
+          "unit": "zl"
+        },
+        {
+          "id": "portReplaced",
+          "label": "Wymieniony port ładowania",
+          "value": -100,
+          "unit": "zl"
+        }
+      ]
+    },
+    {
+      "id": "extras",
+      "title": "Co dołączasz do telefonu?",
+      "type": "multi",
+      "options": [
+        {
+          "id": "box",
+          "label": "Oryginalne pudełko",
+          "value": 50,
+          "unit": "zl",
+          "default": true
+        },
+        {
+          "id": "cable",
+          "label": "Kabel",
+          "value": 20,
+          "unit": "zl",
+          "default": true
+        },
+        {
+          "id": "invoice",
+          "label": "Dowód zakupu",
+          "value": 50,
+          "unit": "zl",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

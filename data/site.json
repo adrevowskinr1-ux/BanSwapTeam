@@ -1,0 +1,128 @@
+{
+  "brand": {
+    "name": "BanSwap Team",
+    "logo": "assets/img/logo.svg"
+  },
+  "seo": {
+    "title": "BanSwap Team | Skup i sprzedaż iPhone'ów",
+    "description": "Skup iPhone'ów i telefonów z Androidem w całej Polsce. Sprawdź wycenę w minutę i zobacz sprawdzone telefony na sprzedaż."
+  },
+  "announcement": {
+    "enabled": false,
+    "text": "",
+    "link": ""
+  },
+  "hero": {
+    "badge": "Skup telefonów w całej Polsce",
+    "titleTop": "Skupujemy",
+    "titleAccent": "iPhone'y",
+    "titleBottom": "oraz telefony z Androidem",
+    "text": "BanSwap Team to społeczność zajmująca się skupem urządzeń mobilnych. Najwięcej kupujemy iPhone'ów, ale smartfony z Androidem też mają u nas swoje miejsce. Sprawdź orientacyjną wartość swojego telefonu w mniej niż minutę.",
+    "primaryCta": "Wyceń swój telefon",
+    "secondaryCta": "Telefony na sprzedaż",
+    "image": "iphone-hero.png",
+    "chips": [
+      "Wycena w minutę",
+      "Odkup z całej Polski",
+      "Bezpieczna transakcja"
+    ],
+    "cards": [
+      { "icon": "coins", "title": "Wycena w minutę", "text": "bez zobowiązań" },
+      { "icon": "shield", "title": "Bezpieczny zakup", "text": "przez OLX i Allegro Lokalnie" }
+    ]
+  },
+  "stats": [
+    { "value": "1000+", "label": "Urządzeń wycenionych" },
+    { "value": "500+", "label": "Odkupionych telefonów" },
+    { "value": "24h", "label": "Średni czas odpowiedzi" },
+    { "value": "Apple & Android", "label": "Skup różnych marek" }
+  ],
+  "buy": {
+    "title": "Co skupujemy?",
+    "subtitle": "Kupimy Twój telefon niezależnie od tego, czy jest jak nowy, czy ma za sobą trudne chwile.",
+    "items": [
+      { "icon": "smartphone", "title": "iPhone", "text": "Od starszych modeli po najnowsze generacje." },
+      { "icon": "android", "title": "Android", "text": "Samsung, Xiaomi, Google Pixel, OnePlus i inne." },
+      { "icon": "wrench", "title": "Uszkodzone urządzenia", "text": "Rozbite ekrany, słaba bateria lub inne usterki." },
+      { "icon": "box", "title": "Telefony z kompletem", "text": "Urządzenia z pudełkiem i akcesoriami wycenimy wyżej." }
+    ]
+  },
+  "steps": {
+    "title": "Jak działa wycena?",
+    "subtitle": "Cztery proste kroki od wyceny do pieniędzy.",
+    "items": [
+      { "title": "Wybierz model", "text": "Podaj model oraz pamięć urządzenia." },
+      { "title": "Uzupełnij dane", "text": "Stan wizualny, bateria i dodatkowe informacje." },
+      { "title": "Otrzymaj wycenę", "text": "Kalkulator od razu oszacuje wartość telefonu." },
+      { "title": "Skontaktuj się", "text": "Jeśli oferta Ci odpowiada, wyślij zgłoszenie." }
+    ]
+  },
+  "features": {
+    "title": "Dlaczego BanSwap Team?",
+    "subtitle": "Stawiamy na szybki kontakt i jasne zasady.",
+    "items": [
+      { "icon": "bolt", "title": "Natychmiastowa wycena", "text": "Cenę orientacyjną widzisz od razu, bez czekania na odpowiedź." },
+      { "icon": "coins", "title": "Uczciwa wycena", "text": "Jasne zasady: widzisz, co podnosi, a co obniża cenę." },
+      { "icon": "shield", "title": "Bezpieczna transakcja", "text": "Sprzedajesz i kupujesz bez stresu i ukrytych kosztów." },
+      { "icon": "truck", "title": "Możliwość wysyłki", "text": "Odkupujemy telefony z całej Polski." }
+    ]
+  },
+  "listingsSection": {
+    "title": "Telefony na sprzedaż",
+    "subtitle": "Sprawdzone telefony z naszego skupu. Zakup dokończysz bezpiecznie na OLX lub Allegro Lokalnie.",
+    "showSold": true
+  },
+  "faq": {
+    "title": "Najczęstsze pytania",
+    "items": [
+      {
+        "q": "Czy wycena z kalkulatora jest wiążąca?",
+        "a": "Wycena jest orientacyjna. Ostateczna cena może się różnić po oględzinach urządzenia i sprawdzeniu jego stanu technicznego."
+      },
+      {
+        "q": "Jakie telefony skupujecie?",
+        "a": "Przede wszystkim iPhone'y, ale również smartfony z Androidem: Samsung, Xiaomi, Google Pixel, OnePlus i inne. Kupujemy także telefony uszkodzone."
+      },
+      {
+        "q": "Jak kupić telefon z zakładki Ogłoszenia?",
+        "a": "Wybierz telefon i kliknij przycisk zakupu. Przeniesiemy Cię do naszej oferty na OLX lub Allegro Lokalnie, gdzie dokończysz zakup z ochroną kupującego."
+      },
+      {
+        "q": "Czy przed sprzedażą muszę wylogować się z iCloud?",
+        "a": "Tak. Przed przekazaniem telefonu wyloguj się z Apple ID (iCloud) i wyłącz funkcję „Znajdź mój iPhone”. Jeśli nie wiesz, jak to zrobić, pomożemy."
+      },
+      {
+        "q": "Jak szybko odpowiadacie?",
+        "a": "Zwykle odpowiadamy w ciągu 24 godzin od wysłania zgłoszenia."
+      }
+    ]
+  },
+  "cta": {
+    "title": "Gotowy na wycenę?",
+    "text": "Sprawdź orientacyjną wartość swojego telefonu już teraz.",
+    "button": "Przejdź do kalkulatora"
+  },
+  "contact": {
+    "email": "",
+    "phone": "",
+    "whatsapp": "",
+    "messenger": "",
+    "city": "",
+    "hours": "",
+    "formEndpoint": ""
+  },
+  "social": [
+    { "name": "Instagram", "url": "" },
+    { "name": "Facebook", "url": "" },
+    { "name": "TikTok", "url": "" },
+    { "name": "Discord", "url": "" }
+  ],
+  "marketplaces": {
+    "olx": "",
+    "allegroLokalnie": "",
+    "allegro": ""
+  },
+  "footer": {
+    "text": "Skup i sprzedaż telefonów Apple i Android."
+  }
+}
