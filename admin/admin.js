@@ -42,6 +42,16 @@
   const SIZES = ['16', '32', '64', '128', '256', '512', '1024', '2048'];
   const CATEGORIES = ['iPhone', 'Android', 'Tablet', 'Smartwatch', 'Akcesoria', 'Inne'];
   const CONDITIONS = ['Nowy', 'Jak nowy', 'Bardzo dobry', 'Dobry', 'Średni', 'Uszkodzony'];
+  // Gotowe „najważniejsze informacje” do zaznaczania w edytorze ogłoszenia
+  const FEATURE_PRESETS = [
+    ['Wygląd', ['Ekran bez rys', 'Ekran w dobrym stanie', 'Tył bez rys', 'Tył w dobrym stanie', 'Ramki bez wgnieceń',
+      'Oryginalny ekran', 'Oryginalna bateria', 'Nie był naprawiany', 'Nie był zalany']],
+    ['Działanie', ['Wszystko działa w 100%', 'Face ID działa', 'Touch ID działa', 'True Tone działa', 'Aparaty działają',
+      'Głośniki i mikrofony działają', 'Ładowanie działa', 'Wylogowany z iCloud, bez blokad', 'Działa na wszystkie sieci']],
+    ['Zestaw', ['Pudełko w zestawie', 'Kabel w zestawie', 'Ładowarka w zestawie', 'Etui gratis', 'Szkło ochronne na ekranie', 'Dowód zakupu']]
+  ];
+  const ALL_PRESETS = FEATURE_PRESETS.reduce((a, g) => a.concat(g[1]), []);
+  const presetKey = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const STATUSES = [['active', 'Dostępne'], ['reserved', 'Zarezerwowane'], ['sold', 'Sprzedane'], ['hidden', 'Ukryte']];
   const IMPORT_WORKFLOW = 'import-offer.yml';
   const PLATFORM_OPTS = [['olx', 'OLX'], ['allegro-lokalnie', 'Allegro Lokalnie'], ['allegro', 'Allegro'], ['other', 'Inna strona']];
@@ -1093,6 +1103,14 @@
       status: 'active', featured: false, images: []
     };
     if (Array.isArray(d.features)) d.features = d.features.join('\n');
+    // Rozdziel zapisane informacje na zaznaczone pola i własne linie
+    const featLines = String(d.features || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const featOn = new Set();
+    const featCustom = [];
+    featLines.forEach(l => {
+      const hit = ALL_PRESETS.find(p => presetKey(p) === presetKey(l));
+      if (hit) featOn.add(hit); else featCustom.push(l);
+    });
     const isNew = !existing || isCopy;
     if (isNew) { d.id = rid('l'); d.createdAt = now; }
     if (isCopy) { d.title = d.title + ' (kopia)'; d.url = ''; d.status = 'active'; }
@@ -1142,7 +1160,13 @@
             '<div class="field"><label for="e_war">Gwarancja</label><input class="input" id="e_war" data-f="warranty" placeholder="np. 14 dni rozruchowej" value="' + val('warranty') + '"></div>' +
             '<div class="field"><label for="e_loc">Lokalizacja</label><input class="input" id="e_loc" data-f="location" placeholder="np. Warszawa / wysyłka" value="' + val('location') + '"></div>' +
             '<div class="field full"><label for="e_desc">Opis</label><textarea class="textarea" id="e_desc" data-f="description" rows="6" placeholder="Stan, historia, co jest w zestawie…">' + val('description') + '</textarea></div>' +
-            '<div class="field full"><label for="e_feat">Najważniejsze informacje</label><textarea class="textarea" id="e_feat" data-f="features" rows="4" placeholder="Każda w nowej linii, np.&#10;Oryginalny ekran&#10;Face ID działa&#10;Pudełko i kabel w zestawie">' + val('features') + '</textarea><div class="help">Pokażą się jako lista z ptaszkami.</div></div>' +
+            '<div class="field full"><span class="label">Najważniejsze informacje</span>' +
+              '<div class="help" style="margin:0 0 4px">Zaznacz, co pasuje. Na stronie pokaże się to jako lista z ptaszkami.</div>' +
+              FEATURE_PRESETS.map(g => '<div class="feat-group"><small>' + esc(g[0]) + '</small><div class="check-grid feat-grid">' +
+                g[1].map(f => '<label class="check"><input type="checkbox" data-feat="' + esc(f) + '"' + (featOn.has(f) ? ' checked' : '') + '><span>' + esc(f) + '</span></label>').join('') +
+              '</div></div>').join('') +
+              '<label for="e_feat" class="label" style="margin-top:12px">Inne informacje (każda w nowej linii)</label>' +
+              '<textarea class="textarea" id="e_feat" rows="3" placeholder="np. Kondycja baterii sprawdzona w serwisie">' + esc(featCustom.join('\n')) + '</textarea></div>' +
           '</div></div>' +
 
           '<div class="panel"><h2>Zdjęcia</h2>' +
@@ -1336,6 +1360,15 @@
       if (!String(d.title || '').trim() && !E.images.length) startImport(true);
     }, 30));
 
+    function syncFeatures() {
+      const on = Array.from(form.querySelectorAll('input[data-feat]:checked')).map(i => i.dataset.feat);
+      const custom = $('#e_feat').value.split('\n').map(x => x.trim()).filter(Boolean);
+      d.features = on.concat(custom.filter(c => on.every(o => presetKey(o) !== presetKey(c)))).join('\n');
+      E.dirty = true;
+      preview();
+    }
+    $('#e_feat').addEventListener('input', syncFeatures);
+
     form.addEventListener('input', e => {
       const k = e.target.dataset.f;
       if (!k) return;
@@ -1350,6 +1383,7 @@
       if (t.name === 'platform') { d.platform = t.value; E.platformManual = true; E.dirty = true; preview(); }
       if (t.name === 'status') { d.status = t.value; E.dirty = true; preview(); }
       if (t.id === 'e_feat_on') { d.featured = t.checked; E.dirty = true; preview(); }
+      if (t.dataset.feat !== undefined) syncFeatures();
       if (t.id === 'fileIn') { addFiles(t.files); t.value = ''; }
     });
     $('#autoTitle').addEventListener('click', () => {
