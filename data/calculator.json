@@ -445,86 +445,114 @@
         {
           "id": "crackedScreen",
           "label": "Rozbity ekran",
-          "value": -500,
-          "unit": "zl"
+          "value": -25,
+          "unit": "pct",
+          "min": 100,
+          "max": 500
         },
         {
           "id": "screenScratches",
           "label": "Rysy na ekranie",
-          "value": -100,
-          "unit": "zl"
+          "value": -5,
+          "unit": "pct",
+          "min": 20,
+          "max": 100
         },
         {
           "id": "backGlass",
           "label": "Uszkodzony tył",
-          "value": -200,
-          "unit": "zl"
+          "value": -10,
+          "unit": "pct",
+          "min": 40,
+          "max": 200
         },
         {
           "id": "frameDamage",
           "label": "Wgnieciona ramka",
-          "value": -150,
-          "unit": "zl"
+          "value": -8,
+          "unit": "pct",
+          "min": 30,
+          "max": 150
         },
         {
           "id": "faceIdBroken",
           "label": "Face ID nie działa",
-          "value": -400,
-          "unit": "zl"
+          "value": -20,
+          "unit": "pct",
+          "min": 80,
+          "max": 400
         },
         {
           "id": "trueToneBroken",
           "label": "True Tone nie działa",
-          "value": -150,
-          "unit": "zl"
+          "value": -8,
+          "unit": "pct",
+          "min": 30,
+          "max": 150
         },
         {
           "id": "cameraBroken",
           "label": "Aparat nie działa",
-          "value": -300,
-          "unit": "zl"
+          "value": -15,
+          "unit": "pct",
+          "min": 60,
+          "max": 300
         },
         {
           "id": "speakerBroken",
           "label": "Głośnik nie działa",
-          "value": -150,
-          "unit": "zl"
+          "value": -8,
+          "unit": "pct",
+          "min": 30,
+          "max": 150
         },
         {
           "id": "microphoneBroken",
           "label": "Mikrofon nie działa",
-          "value": -150,
-          "unit": "zl"
+          "value": -8,
+          "unit": "pct",
+          "min": 30,
+          "max": 150
         },
         {
           "id": "chargingBroken",
           "label": "Problem z ładowaniem",
-          "value": -250,
-          "unit": "zl"
+          "value": -13,
+          "unit": "pct",
+          "min": 50,
+          "max": 250
         },
         {
           "id": "pixelsBroken",
           "label": "Martwe piksele",
-          "value": -200,
-          "unit": "zl"
+          "value": -10,
+          "unit": "pct",
+          "min": 40,
+          "max": 200
         },
         {
           "id": "waterDamage",
           "label": "Zalany",
-          "value": -600,
-          "unit": "zl"
+          "value": -30,
+          "unit": "pct",
+          "min": 120,
+          "max": 600
         },
         {
           "id": "deadPhone",
           "label": "Nie włącza się",
-          "value": -1000,
-          "unit": "zl"
+          "value": -50,
+          "unit": "pct",
+          "min": 200,
+          "max": 1000
         },
         {
           "id": "bootloop",
           "label": "Bootloop",
-          "value": -500,
-          "unit": "zl"
+          "value": -25,
+          "unit": "pct",
+          "min": 100,
+          "max": 500
         }
       ]
     },
