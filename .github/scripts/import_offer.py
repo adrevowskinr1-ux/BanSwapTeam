@@ -294,6 +294,25 @@ def parse_allegro(page, url):
 
 
 # ---------------------------------------------------------------- zdjęcia
+def shrink(data, ctype):
+    """Zmniejsza zdjęcie do MAX_SIDE i zapisuje jako JPEG (jeśli jest Pillow)."""
+    ext = 'png' if 'png' in ctype else 'webp' if 'webp' in ctype else 'jpg'
+    if Image is None:
+        return data, ext
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        if im.mode not in ('RGB', 'L'):
+            bg = Image.new('RGB', im.size, (255, 255, 255))
+            bg.paste(im, mask=im.convert('RGBA').split()[-1])
+            im = bg
+        out = io.BytesIO()
+        im.convert('RGB').save(out, 'JPEG', quality=84, optimize=True, progressive=True)
+        return out.getvalue(), 'jpg'
+    except Exception:
+        return data, ext
+
+
 def save_images(urls, listing_id):
     folder = os.path.join('uploads', 'listings', listing_id)
     os.makedirs(folder, exist_ok=True)
@@ -306,20 +325,7 @@ def save_images(urls, listing_id):
             continue
         if len(data) < 1500:
             continue
-        ext = 'png' if 'png' in ctype else 'webp' if 'webp' in ctype else 'jpg'
-        if Image is not None:
-            try:
-                im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-                im.thumbnail((MAX_SIDE, MAX_SIDE))
-                if im.mode not in ('RGB', 'L'):
-                    bg = Image.new('RGB', im.size, (255, 255, 255))
-                    bg.paste(im, mask=im.convert('RGBA').split()[-1])
-                    im = bg
-                out = io.BytesIO()
-                im.convert('RGB').save(out, 'JPEG', quality=84, optimize=True, progressive=True)
-                data, ext = out.getvalue(), 'jpg'
-            except Exception:
-                pass
+        data, ext = shrink(data, ctype)
         name = 'imp%s-%d.%s' % (stamp, i, ext)
         with open(os.path.join(folder, name), 'wb') as f:
             f.write(data)
@@ -380,7 +386,9 @@ def check_images(urls):
         return 'brak zdjęć'
     try:
         data, ctype = fetch(urls[0], binary=True, tries=2)
-        return 'zdjęcia dostępne (%d, pierwsze: %d kB, %s)' % (len(urls), len(data) // 1024, ctype)
+        small, ext = shrink(data, ctype)
+        return 'zdjęcia dostępne (%d, pierwsze: %d kB, po zmniejszeniu: %d kB %s, Pillow: %s)' % (
+            len(urls), len(data) // 1024, len(small) // 1024, ext, 'tak' if Image is not None else 'nie')
     except ImportFailed as e:
         return 'zdjęcia NIEDOSTĘPNE: %s' % e
 
