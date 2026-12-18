@@ -362,7 +362,7 @@
       "id": "iphone-18-pro",
       "brand": "Apple",
       "name": "iPhone 18 Pro",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 6150,
         "512": 6500,
@@ -373,7 +373,7 @@
       "id": "iphone-18-pro-max",
       "brand": "Apple",
       "name": "iPhone 18 Pro Max",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 7000,
         "512": 8300
