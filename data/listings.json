@@ -1,35 +1,3 @@
 {
-  "items": [
-    {
-      "id": "lmxtkltv4k81u",
-      "title": "iPhone 12 Pro 256 GB Niebieski",
-      "price": 600,
-      "oldPrice": null,
-      "category": "iPhone",
-      "model": "iPhone 12 Pro",
-      "storage": "256 GB",
-      "color": "Niebieski",
-      "condition": "Dobry",
-      "battery": 70,
-      "warranty": "",
-      "location": "Gdynia",
-      "description": "Sprzedam iPhone’a 12 Pro z pamięcią 256 GB w kolorze Pacific Blue. Do telefonu dołączam etui widoczne na zdjęciach.\n\nTelefon ma ślady użytkowania. Na przedniej szybce widać drobne rysy, a na ramce otarcia, szczególnie w okolicy przycisków głośności. Stan telefonu pokazują zdjęcia.\n\nKondycja baterii wynosi 70%.",
-      "features": "",
-      "platform": "olx",
-      "url": "https://www.olx.pl/d/oferta/iphone-12-pro-256-gb-pacific-blue-etui-w-zestawie-CID99-ID1dIXv4.html",
-      "status": "active",
-      "featured": true,
-      "images": [
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-1.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-2.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-3.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-4.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-5.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-6.jpg",
-        "uploads/listings/lmxtkltv4k81u/imp6b25b64e-7.jpg"
-      ],
-      "createdAt": "2026-12-18T22:39:17.104Z",
-      "updatedAt": "2026-12-18T22:41:06.862Z"
-    }
-  ]
+  "items": []
 }
