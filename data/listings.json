@@ -1,34 +1,6 @@
 {
   "items": [
     {
-      "id": "lmxtkwsqujsu8",
-      "title": "iPhone 15 128 GB",
-      "price": 2300,
-      "oldPrice": null,
-      "category": "iPhone",
-      "model": "iPhone 15",
-      "storage": "128 GB",
-      "color": "",
-      "condition": "Bardzo dobry",
-      "battery": 100,
-      "warranty": "",
-      "location": "Wołomin",
-      "description": "Jak w opisie. Telefon kupiony 26.09.2026r. w MediaExpert. Od początku noszony w etui i z naklejoną szybką. Bateria 100%. Sprzedaję z powodu przesiadki na nowszy model. Najchętniej odbiór osobisty.",
-      "features": "",
-      "platform": "allegro-lokalnie",
-      "url": "https://allegrolokalnie.pl/oferta/apple-iphone-15-5g-128gb-61-czarny-a3i",
-      "status": "active",
-      "featured": false,
-      "images": [
-        "uploads/listings/lmxtkwsqujsu8/imp6b25b82c-1.jpg",
-        "uploads/listings/lmxtkwsqujsu8/imp6b25b82c-2.jpg",
-        "uploads/listings/lmxtkwsqujsu8/imp6b25b82c-3.jpg",
-        "uploads/listings/lmxtkwsqujsu8/imp6b25b82c-4.jpg"
-      ],
-      "createdAt": "2026-12-18T22:47:48.870Z",
-      "updatedAt": "2026-12-18T22:48:46.403Z"
-    },
-    {
       "id": "lmxtkltv4k81u",
       "title": "iPhone 12 Pro 256 GB Niebieski",
       "price": 600,
