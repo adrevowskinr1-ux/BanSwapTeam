@@ -1527,12 +1527,252 @@
     return html || '<div class="empty"><h3>Brak modeli</h3><p>' + (q ? 'Nic nie pasuje do wyszukiwania.' : 'Dodaj pierwszy model.') + '</p></div>';
   }
 
+  /* ---------- Import cen z pliku CSV ---------- */
+  const CSV_COLS = [['median', 'Mediana'], ['avg', 'Średnia'], ['min', 'Minimum'], ['max', 'Maksimum']];
+  const normName = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const plain = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').trim();
+
+  function parseCsvText(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const count = ch => first.split(ch).length - 1;
+    const delim = count('\t') > count(';') && count('\t') > count(',') ? '\t' : count(';') >= count(',') ? ';' : ',';
+    const rows = [];
+    let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cur); rows.push(row); row = []; cur = '';
+      } else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(x => String(x).trim()));
+  }
+  function csvNumber(v) {
+    const t = String(v == null ? '' : v).replace(/zł|pln/ig, '').replace(/[\s\u00a0]/g, '').replace(',', '.');
+    if (!t) return null;
+    const n = Number(t);
+    return isFinite(n) ? n : null;
+  }
+  function csvSize(v) {
+    const m = String(v || '').match(/(\d+(?:[.,]\d+)?)\s*(gb|tb)?/i);
+    if (!m) return '';
+    const n = Number(m[1].replace(',', '.'));
+    return String(Math.round((m[2] || '').toLowerCase() === 'tb' ? n * 1024 : n));
+  }
+  function csvModelName(v) {
+    return String(v || '').trim().replace(/\s+/g, ' ').replace(/^iphone/i, 'iPhone');
+  }
+  function parsePriceCsv(text, name) {
+    const rows = parseCsvText(text);
+    if (rows.length < 2) throw new Error('Plik jest pusty albo ma tylko nagłówek.');
+    const head = rows[0].map(plain);
+    const find = re => head.findIndex(h => re.test(h));
+    const idx = {
+      model: find(/model/), size: find(/pami|storage|pojemn|memory/),
+      median: find(/median/), avg: find(/rednia|average|avg|mean/), min: find(/^min/), max: find(/^max/),
+      count: find(/liczba|ilo|count|^n$/)
+    };
+    if (idx.model < 0 || idx.size < 0) throw new Error('Nie znaleziono kolumn „Model” i „Pamięć” w pierwszym wierszu pliku.');
+    const cols = CSV_COLS.filter(c => idx[c[0]] >= 0).map(c => c[0]);
+    if (!cols.length) throw new Error('Nie znaleziono kolumny z ceną (Mediana, Średnia, Min lub Max).');
+    const map = new Map();
+    rows.slice(1).forEach(r => {
+      const model = csvModelName(r[idx.model]), size = csvSize(r[idx.size]);
+      if (!model || !size) return;
+      const item = { model, size, key: normName(model) + '|' + size, count: idx.count >= 0 ? csvNumber(r[idx.count]) : null };
+      cols.forEach(c => { item[c] = csvNumber(r[idx[c]]); });
+      map.set(item.key, item);
+    });
+    if (!map.size) throw new Error('W pliku nie ma wierszy z modelem i pamięcią.');
+    return { name, rows: Array.from(map.values()), cols };
+  }
+  function csvOpts(cols) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('bs_csv_opts')) || {}; } catch (e) { /* domyślne */ }
+    const round = Number(S.data.calculator.settings && S.data.calculator.settings.roundTo) || 10;
+    const o = Object.assign({ col: 'median', pct: 100, minus: 0, round, min: 2, add: true }, saved);
+    if (cols.indexOf(o.col) < 0) o.col = cols[0];
+    return o;
+  }
+  function csvCompute() {
+    const C = S.data.calculator, c = S.csv, o = c.opts;
+    const byName = new Map(C.models.map(m => [normName(m.name), m]));
+    const rows = c.rows.map(r => {
+      const m = byName.get(normName(r.model)) || null;
+      const val = r[o.col];
+      const has = m && m.prices && Object.prototype.hasOwnProperty.call(m.prices, r.size);
+      const curRaw = has ? m.prices[r.size] : '';
+      const cur = curRaw === '' || curRaw == null ? null : Number(curRaw);
+      const price = val == null ? null : Math.max(0, Math.round((val * (Number(o.pct) || 0) / 100 - (Number(o.minus) || 0)) / (Number(o.round) || 1)) * (Number(o.round) || 1));
+      const flags = [];
+      if (!m) flags.push(['new', 'nowy model']);
+      else if (!has) flags.push(['new', 'nowa pamięć']);
+      if (val != null && r.count != null && r.count < (Number(o.min) || 0)) flags.push(['warn', r.count === 1 ? '1 ogłoszenie' : 'mało ogłoszeń']);
+      return { r, m, has, val, cur, price, flags, ok: val != null, canApply: val != null && (has || o.add) };
+    });
+    // Podejrzane: cena niższa niż za mniejszą pamięć tego samego modelu
+    const groups = {};
+    rows.forEach(x => { if (x.ok) (groups[normName(x.r.model)] = groups[normName(x.r.model)] || []).push(x); });
+    Object.values(groups).forEach(g => {
+      g.sort((a, b) => Number(a.r.size) - Number(b.r.size));
+      let best = 0;
+      g.forEach(x => {
+        if (best && x.val < best * 0.9) { x.suspicious = true; x.flags.push(['bad', 'taniej niż mniejsza pamięć']); }
+        best = Math.max(best, x.val);
+      });
+    });
+    return rows;
+  }
+  function csvDefaultSel() {
+    const o = S.csv.opts;
+    S.csv.sel = new Set(csvCompute().filter(x => x.canApply && !x.suspicious && (x.r.count == null || x.r.count >= (Number(o.min) || 0))).map(x => x.r.key));
+  }
+  function csvTableHtml() {
+    const rows = csvCompute();
+    const c = S.csv, o = c.opts;
+    const colLabel = (CSV_COLS.find(x => x[0] === o.col) || [])[1] || 'Cena';
+    const selCount = rows.filter(x => x.canApply && c.sel.has(x.r.key)).length;
+    const fmtDiff = x => {
+      if (x.price == null || x.cur == null) return '';
+      const d = x.price - x.cur;
+      if (!d) return '<span class="muted-2">bez zmian</span>';
+      const pc = x.cur ? Math.round(d / x.cur * 100) : 0;
+      return '<span class="' + (d > 0 ? 'pos' : 'neg') + '">' + (d > 0 ? '+' : '−') + BS.num(Math.abs(d)) + ' zł' +
+        (x.cur ? '<small class="pct">' + (pc > 0 ? '+' : '') + pc + '%</small>' : '') + '</span>';
+    };
+    return '<div class="csv-summary"><span>Zaznaczone: <b>' + selCount + '</b> z ' + rows.filter(x => x.canApply).length + '</span>' +
+        '<button type="button" class="linkish" data-csv="all">zaznacz wszystkie</button>' +
+        '<button type="button" class="linkish" data-csv="none">odznacz wszystkie</button>' +
+        '<button type="button" class="linkish" data-csv="default">zaznacz zalecane</button></div>' +
+      '<div class="table-wrap"><table class="csv-table"><thead><tr><th></th><th>Model</th><th>Pamięć</th><th>Ogł.</th><th>' + esc(colLabel) + '</th>' +
+        '<th>Obecnie</th><th>Nowa</th><th>Zmiana</th></tr></thead><tbody>' +
+      rows.map(x => '<tr class="' + (x.canApply ? '' : 'off') + '">' +
+        '<td><input type="checkbox" data-csvrow="' + esc(x.r.key) + '"' + (x.canApply && c.sel.has(x.r.key) ? ' checked' : '') + (x.canApply ? '' : ' disabled') + ' aria-label="Uwzględnij"></td>' +
+        '<td><b>' + esc(x.r.model) + '</b>' + x.flags.map(f => '<span class="flag ' + f[0] + '">' + esc(f[1]) + '</span>').join('') + '</td>' +
+        '<td>' + esc(BS.storageLabel(x.r.size)) + '</td>' +
+        '<td>' + (x.r.count == null ? '—' : x.r.count) + '</td>' +
+        '<td>' + (x.val == null ? '<span class="muted-2">brak danych</span>' : BS.price(x.val)) + '</td>' +
+        '<td>' + (x.cur == null ? '<span class="muted-2">—</span>' : BS.price(x.cur)) + '</td>' +
+        '<td><b>' + (x.price == null ? '—' : BS.price(x.price)) + '</b></td>' +
+        '<td>' + fmtDiff(x) + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<div class="add-row"><button type="button" class="btn" data-csv="apply"' + (selCount ? '' : ' disabled') + '>' + icon('check') + 'Wstaw zaznaczone ceny (' + selCount + ')</button>' +
+        '<button type="button" class="btn btn-ghost" data-csv="close">Zamknij plik</button></div>' +
+      '<p class="help" style="margin-top:10px">Wstawione ceny zobaczysz od razu na liście modeli. Na stronę trafią po kliknięciu „Zapisz i opublikuj”, a do tego czasu możesz je cofnąć przyciskiem „Odrzuć”.</p>';
+  }
+  function csvPanelHtml() {
+    const c = S.csv;
+    let h = '<label class="dropzone" id="csvDrop" style="padding:18px">' + icon('upload') +
+      '<b>' + (c ? 'Wczytaj inny plik' : 'Wybierz plik CSV') + '</b>' +
+      '<span>' + (c ? esc(c.name) + ' · ' + c.rows.length + ' wierszy' : 'Potrzebne kolumny: Model, Pamięć i cena (Mediana, Średnia, Min lub Max). Opcjonalnie: Liczba ogłoszeń.') + '</span>' +
+      '<input type="file" accept=".csv,text/csv,text/plain" hidden id="csvFile"></label>';
+    if (!c) return h;
+    const o = c.opts;
+    h += '<div class="csv-opts">' +
+      '<div class="field"><label for="csvCol">Bierz cenę z kolumny</label><select class="select" id="csvCol">' +
+        c.cols.map(k => '<option value="' + k + '"' + (o.col === k ? ' selected' : '') + '>' + (CSV_COLS.find(x => x[0] === k) || [])[1] + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="csvPct">Procent tej ceny</label><div class="input-group"><input class="input" id="csvPct" type="number" min="1" max="200" step="1" value="' + esc(o.pct) + '"><span class="suffix">%</span></div></div>' +
+      '<div class="field"><label for="csvMinus">Odejmij</label><div class="input-group"><input class="input" id="csvMinus" type="number" step="10" value="' + esc(o.minus) + '"><span class="suffix">zł</span></div></div>' +
+      '<div class="field"><label for="csvRound">Zaokrąglaj do</label><div class="input-group"><input class="input" id="csvRound" type="number" min="1" step="1" value="' + esc(o.round) + '"><span class="suffix">zł</span></div></div>' +
+      '<div class="field"><label for="csvMin" title="Pozycje z mniejszą liczbą ogłoszeń nie są zaznaczane automatycznie">Min. ogłoszeń</label><input class="input" id="csvMin" type="number" min="0" step="1" value="' + esc(o.min) + '"></div>' +
+    '</div>' +
+    '<div class="field" style="margin-top:2px"><label class="switch"><input type="checkbox" id="csvAdd"' + (o.add ? ' checked' : '') + '><span class="sw"></span>Dodawaj modele i pamięci, których nie ma jeszcze w kalkulatorze</label></div>' +
+    '<p class="help" id="csvFormula">Nowa cena = ' + esc(((CSV_COLS.find(x => x[0] === o.col) || [])[1] || '').toLowerCase()) + ' × ' + esc(o.pct) + '%' +
+      (Number(o.minus) ? ' − ' + esc(o.minus) + ' zł' : '') + ', zaokrąglona do ' + esc(o.round) + ' zł. ' +
+      'Mediana z OLX to cena sprzedaży, więc żeby zarabiać na skupie, ustaw np. 80–90%.</p>' +
+    '<div id="csvTable">' + csvTableHtml() + '</div>';
+    return h;
+  }
+  function csvApply() {
+    const C = S.data.calculator;
+    const rows = csvCompute().filter(x => x.canApply && S.csv.sel.has(x.r.key));
+    let changed = 0, newModels = 0, newSizes = 0;
+    rows.forEach(x => {
+      let m = C.models.find(mm => normName(mm.name) === normName(x.r.model));
+      if (!m) {
+        m = { id: rid('new-'), brand: /iphone|ipad/i.test(x.r.model) ? 'Apple' : '', name: x.r.model, active: true, prices: {} };
+        const gen = x.r.model.split(' ').slice(0, 2).join(' ').toLowerCase();
+        let at = -1;
+        C.models.forEach((mm, i) => { if (normName(mm.name).startsWith(gen)) at = i; });
+        if (at >= 0) C.models.splice(at + 1, 0, m); else C.models.push(m);
+        newModels++;
+      }
+      m.prices = m.prices || {};
+      if (!Object.prototype.hasOwnProperty.call(m.prices, x.r.size)) newSizes++;
+      if (m.prices[x.r.size] !== x.price) changed++;
+      m.prices[x.r.size] = x.price;
+    });
+    rerender();
+    updateSavebar();
+    toast('Wstawiono ' + changed + ' cen' + (newModels ? ', nowe modele: ' + newModels : '') + (newSizes ? ', nowe pamięci: ' + newSizes : '') + '. Sprawdź i kliknij „Zapisz i opublikuj”.', 4500);
+  }
+  function bindCsv() {
+    const box = document.getElementById('csvBox');
+    if (!box) return;
+    const refreshTable = () => { const t = document.getElementById('csvTable'); if (t) t.innerHTML = csvTableHtml(); };
+    const refreshAll = () => { box.innerHTML = csvPanelHtml(); };
+    box.addEventListener('change', async e => {
+      const t = e.target;
+      if (t.id === 'csvFile' && t.files && t.files[0]) {
+        const file = t.files[0];
+        try {
+          const parsed = parsePriceCsv(await file.text(), file.name);
+          parsed.opts = csvOpts(parsed.cols);
+          S.csv = parsed;
+          csvDefaultSel();
+          refreshAll();
+        } catch (err) {
+          alertDialog('Nie udało się wczytać pliku', err.message);
+        }
+        return;
+      }
+      if (!S.csv) return;
+      const o = S.csv.opts;
+      if (t.dataset.csvrow !== undefined) {
+        if (t.checked) S.csv.sel.add(t.dataset.csvrow); else S.csv.sel.delete(t.dataset.csvrow);
+        refreshTable();
+        return;
+      }
+      const map = { csvCol: 'col', csvPct: 'pct', csvMinus: 'minus', csvRound: 'round', csvMin: 'min', csvAdd: 'add' };
+      if (!map[t.id]) return;
+      o[map[t.id]] = t.type === 'checkbox' ? t.checked : t.tagName === 'SELECT' ? t.value : Number(t.value);
+      localStorage.setItem('bs_csv_opts', JSON.stringify({ pct: o.pct, minus: o.minus, round: o.round, min: o.min, add: o.add }));
+      if (t.id === 'csvMin' || t.id === 'csvAdd' || t.id === 'csvCol') csvDefaultSel();
+      refreshAll();
+    });
+    box.addEventListener('click', async e => {
+      const b = e.target.closest('[data-csv]');
+      if (!b || !S.csv) return;
+      const act = b.dataset.csv;
+      if (act === 'all') S.csv.sel = new Set(csvCompute().filter(x => x.canApply).map(x => x.r.key));
+      if (act === 'none') S.csv.sel = new Set();
+      if (act === 'default') csvDefaultSel();
+      if (act === 'close') { S.csv = null; refreshAll(); return; }
+      if (act === 'apply') {
+        const n = csvCompute().filter(x => x.canApply && S.csv.sel.has(x.r.key)).length;
+        if (!(await confirmDialog('Wstawić ceny?', 'Zmienisz ' + n + ' cen w kalkulatorze. Na stronę trafią dopiero po kliknięciu „Zapisz i opublikuj”.', 'Wstaw ceny'))) return;
+        csvApply();
+        return;
+      }
+      refreshTable();
+    });
+  }
+
   function calcModels() {
     const C = S.data.calculator;
     const brands = Array.from(new Set(C.models.map(m => m.brand).filter(Boolean)));
     return '<div class="panel" style="padding:18px 20px">' +
         '<p class="help" style="margin:0">Ceny bazowe dla telefonu w stanie „Dobry” z baterią bez potrąceń. Puste pole = „wycena indywidualna”. Przełącznik po lewej ukrywa model w kalkulatorze.</p>' +
       '</div>' +
+      '<details class="panel" data-key="csv"' + (S.csv ? ' open' : '') + '><summary><span class="icon-box">' + icon('upload') + '</span><span>Wczytaj ceny z pliku CSV' +
+        '<small>Np. statystyki ogłoszeń z OLX: model, pamięć, mediana</small></span></summary><div class="pbody" id="csvBox">' + csvPanelHtml() + '</div></details>' +
       '<details class="panel" data-key="bulk"><summary><span class="icon-box">' + icon('sliders') + '</span><span>Zmień ceny hurtowo<small>Np. podnieś wszystkie ceny o 5% albo obniż modele Apple o 100 zł</small></span></summary><div class="pbody">' +
         '<div class="bulk">' +
           '<div class="field"><label for="bkScope">Zakres</label><select class="select" id="bkScope"><option value="all">Wszystkie modele</option>' +
@@ -1552,6 +1792,7 @@
 
   function bindModels() {
     const C = S.data.calculator;
+    bindCsv();
     $('#cq').addEventListener('input', e => { S.cq = e.target.value; $('#modelList').innerHTML = modelListHtml(); });
     $('#modelList').addEventListener('change', e => {
       const sel = e.target.closest('select[data-ma="addsize"]');

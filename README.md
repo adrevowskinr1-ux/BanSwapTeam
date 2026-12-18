@@ -22,6 +22,8 @@ W panelu można:
 
 - dodawać, edytować i usuwać ogłoszenia (zdjęcia, cena, link do OLX/Allegro, status: dostępne / zarezerwowane / sprzedane / ukryte),
 - zmieniać ceny w kalkulatorze (też hurtowo o % lub zł), dodawać modele, warianty pamięci, pytania i opcje,
+- wczytać ceny z pliku CSV (np. statystyki OLX: Model, Pamięć, Mediana, Liczba) z podglądem zmian,
+  ustawieniem procentu mediany i automatycznym pomijaniem podejrzanych cen,
 - edytować teksty strony, FAQ, dane kontaktowe, linki do profili i pasek z promocją,
 - oglądać podgląd zmian przed publikacją.
 
