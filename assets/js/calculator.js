@@ -6,7 +6,7 @@
 
   let C, site, models = [], brands = [];
   const state = { brand: '', model: '', storage: '', battery: 90, groups: {} };
-  let lastPrice = 0, ref = '';
+  let lastPrice = 0, ref = '', formOpenedAt = 0;
 
   // Zmiana ceny: stała kwota albo procent ceny bazowej (opcjonalnie z limitami min/max w zł)
   function amount(base, v, unit, lim) {
@@ -315,6 +315,7 @@
     $('#sellBtn').addEventListener('click', () => {
       ref = 'BS-' + Math.floor(100000 + Math.random() * 900000);
       $('#refNo').textContent = ref;
+      formOpenedAt = Date.now();
       $('#formBox').classList.remove('hidden');
       $('#sellBtn').classList.add('hidden');
       renderAlt();
@@ -342,9 +343,8 @@
         showMsg('ok', 'Dziękujemy! Zgłoszenie ' + ref + ' zostało wysłane. Odezwiemy się najszybciej, jak to możliwe.');
       };
 
-      // Pole-pułapka na boty: człowiek go nie widzi i nie wypełnia
-      const trap = document.getElementById('fCompany');
-      if (trap && trap.value) { done(); return; }
+      // Ochrona przed botami: człowiek nie wypełni formularza w mniej niż 3 sekundy
+      if (Date.now() - formOpenedAt < 3000) { done(); return; }
       const last = Number(localStorage.getItem('bs_lead_ts')) || 0;
       if (Date.now() - last < 60000) return showMsg('err', 'Zgłoszenie zostało już wysłane. Jeśli chcesz wysłać kolejne, spróbuj za minutę.');
 
