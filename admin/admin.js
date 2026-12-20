@@ -706,6 +706,12 @@
       const bp = document.getElementById('batPreview');
       if (bp) bp.innerHTML = batPreviewHtml();
       document.querySelectorAll('[data-optprev]').forEach(el => { el.innerHTML = optPreviewHtml(Number(el.dataset.optprev)); });
+      const at = document.getElementById('alignTable');
+      if (at && /prices|name|active/.test(el.dataset.bind)) {
+        at.innerHTML = alignTableHtml();
+        const sm = document.querySelector('details[data-key="align"] summary small');
+        if (sm) { const n = alignPrices().length; sm.textContent = n ? 'Do poprawy: ' + n + ' cen' : 'Wszystkie ceny się zgadzają'; }
+      }
     }
     const sum = el.closest('.list-item');
     if (sum && el.dataset.sum !== undefined) {
@@ -1714,9 +1720,12 @@
       if (m.prices[x.r.size] !== x.price) changed++;
       m.prices[x.r.size] = x.price;
     });
+    S.alignOpen = true;
     rerender();
     updateSavebar();
-    toast('Wstawiono ' + changed + ' cen' + (newModels ? ', nowe modele: ' + newModels : '') + (newSizes ? ', nowe pamięci: ' + newSizes : '') + '. Sprawdź i kliknij „Zapisz i opublikuj”.', 4500);
+    const left = alignPrices().length;
+    toast('Wstawiono ' + changed + ' cen' + (newModels ? ', nowe modele: ' + newModels : '') + (newSizes ? ', nowe pamięci: ' + newSizes : '') +
+      (left ? '. Sprawdź jeszcze „Wyrównaj ceny”: ' + left + ' do poprawy.' : '. Sprawdź i kliknij „Zapisz i opublikuj”.'), 5500);
   }
   function bindCsv() {
     const box = document.getElementById('csvBox');
@@ -1770,6 +1779,142 @@
     });
   }
 
+  /* ---------- Wyrównywanie cen ---------- */
+  // Zasady: większa pamięć droższa od mniejszej (o min–max %), nowsza generacja tego samego wariantu
+  // nie tańsza od starszej, a w jednej generacji: e/mini ≤ zwykły ≤ Plus ≤ Pro ≤ Pro Max (ta sama pamięć).
+  const ALIGN_TIERS = { e: 0, mini: 1, '': 2, plus: 3, pro: 5, 'pro max': 6 };
+  function phoneKey(name) {
+    const m = String(name || '').trim().match(/^iphone\s*(\d+)\s*(e|mini|plus|air|pro\s*max|pro)?\s*$/i);
+    if (!m) return null;
+    const v = (m[2] || '').toLowerCase().replace(/\s+/g, ' ');
+    return { gen: Number(m[1]), tier: Object.prototype.hasOwnProperty.call(ALIGN_TIERS, v) ? ALIGN_TIERS[v] : null };
+  }
+  function alignOpts() {
+    if (!S.align) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('bs_align_opts')) || {}; } catch (e) { /* domyślne */ }
+      S.align = { opts: Object.assign({ min: 5, typ: 10, max: 35, hidden: false }, saved), off: new Set() };
+    }
+    return S.align.opts;
+  }
+  function alignPrices() {
+    const C = S.data.calculator, o = alignOpts();
+    const round = Number(C.settings && C.settings.roundTo) || 10;
+    const rnd = v => Math.round(v / round) * round;
+    const lo = (Number(o.min) || 0) / 100, typ = (Number(o.typ) || 0) / 100, hi = (Number(o.max) || 0) / 100;
+    const list = C.models.map((m, idx) => ({ m, idx, k: phoneKey(m.name), orig: {}, val: {}, why: {} }))
+      .filter(x => o.hidden || x.m.active !== false);
+    list.forEach(x => Object.keys(x.m.prices || {}).forEach(sz => {
+      const v = x.m.prices[sz];
+      if (v !== '' && v != null && isFinite(Number(v))) { x.orig[sz] = Number(v); x.val[sz] = Number(v); }
+    }));
+    const tierOf = x => (x.k && x.k.tier != null ? x.k.tier : 4);
+    const better = (a, b) => {
+      if (!a.k || !b.k || a === b) return false;
+      if (a.k.tier == null || b.k.tier == null) return a.k.tier == null && b.k.tier == null && b.k.gen > a.k.gen;
+      return (b.k.tier === a.k.tier && b.k.gen > a.k.gen) || (b.k.gen === a.k.gen && b.k.tier > a.k.tier);
+    };
+    const ceiling = (x, sz, done) => {
+      let best = null;
+      done.forEach(d => { if (better(x, d) && d.val[sz] != null && (!best || d.val[sz] < best.v)) best = { v: d.val[sz], name: d.m.name }; });
+      return best;
+    };
+    const order = list.slice().sort((a, b) => ((b.k ? b.k.gen : 0) - (a.k ? a.k.gen : 0)) || (tierOf(b) - tierOf(a)));
+    const done = [];
+    order.forEach(x => {
+      const sizes = Object.keys(x.val).sort((a, b) => Number(a) - Number(b));
+      sizes.forEach(sz => {
+        const cl = ceiling(x, sz, done);
+        if (cl && x.val[sz] > cl.v) { x.val[sz] = cl.v; x.why[sz] = 'nie może być droższy niż ' + cl.name + ' ' + BS.storageLabel(sz); }
+      });
+      for (let i = 1; i < sizes.length; i++) {
+        const prev = x.val[sizes[i - 1]], sz = sizes[i], v = x.val[sz];
+        if (v >= prev * (1 + lo) - 1 && v <= prev * (1 + hi) + 1) continue;
+        let nv = prev * (1 + typ);
+        const cl = ceiling(x, sz, done);
+        if (cl && nv > cl.v) nv = Math.max(cl.v, prev);
+        x.why[sz] = (v < prev * (1 + lo) ? 'za tania' : 'za droga') + ' względem ' + BS.storageLabel(sizes[i - 1]);
+        x.val[sz] = nv;
+      }
+      done.push(x);
+    });
+    const out = [];
+    list.forEach(x => Object.keys(x.val).sort((a, b) => Number(a) - Number(b)).forEach(sz => {
+      const to = rnd(x.val[sz]);
+      if (to !== rnd(x.orig[sz])) out.push({ key: x.m.name + '|' + sz, idx: x.idx, name: x.m.name, size: sz, from: x.orig[sz], to, why: x.why[sz] || '' });
+    }));
+    return out;
+  }
+  function alignTableHtml() {
+    const ch = alignPrices();
+    const off = S.align.off;
+    if (!ch.length) return '<div class="ok-box" style="margin:14px 0 0">' + icon('checkCircle', 'width="16" height="16" style="vertical-align:-3px;margin-right:6px"') + 'Wszystkie ceny się zgadzają.</div>';
+    const sel = ch.filter(c => !off.has(c.key)).length;
+    return '<div class="csv-summary" style="margin-top:14px"><span>Do poprawy: <b>' + ch.length + '</b> cen · zaznaczone: <b>' + sel + '</b></span>' +
+        '<button type="button" class="linkish" data-al="all">zaznacz wszystkie</button><button type="button" class="linkish" data-al="none">odznacz wszystkie</button></div>' +
+      '<div class="table-wrap"><table class="csv-table"><thead><tr><th></th><th>Model</th><th>Pamięć</th><th>Obecnie</th><th>Nowa</th><th>Powód</th></tr></thead><tbody>' +
+      ch.map(c => {
+        const d = c.to - c.from;
+        return '<tr><td><input type="checkbox" data-alrow="' + esc(c.key) + '"' + (off.has(c.key) ? '' : ' checked') + ' aria-label="Popraw"></td>' +
+          '<td><b>' + esc(c.name) + '</b></td><td>' + esc(BS.storageLabel(c.size)) + '</td><td>' + BS.price(c.from) + '</td>' +
+          '<td><b class="' + (d > 0 ? 'pos' : 'neg') + '">' + BS.price(c.to) + '</b><small class="pct">' + (d > 0 ? '+' : '−') + BS.num(Math.abs(d)) + ' zł</small></td>' +
+          '<td style="white-space:normal;min-width:180px;color:var(--muted)">' + esc(c.why) + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      '<div class="add-row"><button type="button" class="btn" data-al="apply"' + (sel ? '' : ' disabled') + '>' + icon('check') + 'Popraw zaznaczone (' + sel + ')</button></div>' +
+      '<p class="help" style="margin-top:10px">Poprawione ceny zobaczysz od razu na liście modeli. Na stronę trafią po kliknięciu „Zapisz i opublikuj”, a do tego czasu możesz je cofnąć przyciskiem „Odrzuć”.</p>';
+  }
+  function alignPanelHtml() {
+    const o = alignOpts();
+    return '<p class="help" style="margin:0 0 12px">Panel pilnuje trzech zasad: <b>większa pamięć jest droższa od mniejszej</b>, ' +
+        '<b>nowszy model nie jest tańszy od starszego</b> (np. 13 Pro Max ≥ 12 Pro Max) i <b>w jednej generacji mini/e ≤ zwykły ≤ Plus ≤ Pro ≤ Pro Max</b>. ' +
+        'Punktem odniesienia jest najmniejsza pamięć każdego modelu, bo w statystykach z OLX ma najwięcej ogłoszeń. Starszy lub gorszy model nigdy nie podnosi ceny lepszego.</p>' +
+      '<div class="csv-opts" style="margin-top:0">' +
+        '<div class="field"><label for="alMin">Większa pamięć: co najmniej</label><div class="input-group"><input class="input" id="alMin" type="number" min="0" max="50" step="1" value="' + esc(o.min) + '"><span class="suffix">%</span></div></div>' +
+        '<div class="field"><label for="alTyp">Przy poprawce dolicz</label><div class="input-group"><input class="input" id="alTyp" type="number" min="0" max="100" step="1" value="' + esc(o.typ) + '"><span class="suffix">%</span></div></div>' +
+        '<div class="field"><label for="alMax">Większa pamięć: najwyżej</label><div class="input-group"><input class="input" id="alMax" type="number" min="1" max="300" step="1" value="' + esc(o.max) + '"><span class="suffix">%</span></div></div>' +
+      '</div>' +
+      '<label class="switch"><input type="checkbox" id="alHidden"' + (o.hidden ? ' checked' : '') + '><span class="sw"></span>Sprawdzaj też ukryte modele</label>' +
+      '<div id="alignTable">' + alignTableHtml() + '</div>';
+  }
+  function bindAlign() {
+    const box = document.getElementById('alignBox');
+    if (!box) return;
+    const refresh = () => { const t = document.getElementById('alignTable'); if (t) t.innerHTML = alignTableHtml(); };
+    box.addEventListener('change', e => {
+      const t = e.target, o = alignOpts();
+      if (t.dataset.alrow !== undefined) {
+        if (t.checked) S.align.off.delete(t.dataset.alrow); else S.align.off.add(t.dataset.alrow);
+        refresh();
+        return;
+      }
+      const map = { alMin: 'min', alTyp: 'typ', alMax: 'max', alHidden: 'hidden' };
+      if (!map[t.id]) return;
+      o[map[t.id]] = t.type === 'checkbox' ? t.checked : Number(t.value);
+      localStorage.setItem('bs_align_opts', JSON.stringify(o));
+      refresh();
+    });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-al]');
+      if (!b) return;
+      const ch = alignPrices();
+      if (b.dataset.al === 'all') S.align.off = new Set();
+      if (b.dataset.al === 'none') S.align.off = new Set(ch.map(c => c.key));
+      if (b.dataset.al === 'apply') {
+        const C = S.data.calculator;
+        const sel = ch.filter(c => !S.align.off.has(c.key));
+        sel.forEach(c => { C.models[c.idx].prices[c.size] = c.to; });
+        S.align.off = new Set();
+        rerender();
+        updateSavebar();
+        const left = alignPrices().length;
+        toast('Poprawiono ' + sel.length + ' cen' + (left ? '. Zostało do sprawdzenia: ' + left : '') + '. Kliknij „Zapisz i opublikuj”.', 4500);
+        return;
+      }
+      refresh();
+    });
+  }
+
   function calcModels() {
     const C = S.data.calculator;
     const brands = Array.from(new Set(C.models.map(m => m.brand).filter(Boolean)));
@@ -1778,6 +1923,9 @@
       '</div>' +
       '<details class="panel" data-key="csv"' + (S.csv ? ' open' : '') + '><summary><span class="icon-box">' + icon('upload') + '</span><span>Wczytaj ceny z pliku CSV' +
         '<small>Np. statystyki ogłoszeń z OLX: model, pamięć, mediana</small></span></summary><div class="pbody" id="csvBox">' + csvPanelHtml() + '</div></details>' +
+      '<details class="panel" data-key="align"' + (S.alignOpen ? ' open' : '') + '><summary><span class="icon-box">' + icon('checkCircle') + '</span><span>Sprawdź i wyrównaj ceny' +
+        '<small>' + (function () { const n = alignPrices().length; return n ? 'Do poprawy: ' + n + ' cen' : 'Wszystkie ceny się zgadzają'; })() + '</small></span></summary>' +
+        '<div class="pbody" id="alignBox">' + alignPanelHtml() + '</div></details>' +
       '<details class="panel" data-key="bulk"><summary><span class="icon-box">' + icon('sliders') + '</span><span>Zmień ceny hurtowo<small>Np. podnieś wszystkie ceny o 5% albo obniż modele Apple o 100 zł</small></span></summary><div class="pbody">' +
         '<div class="bulk">' +
           '<div class="field"><label for="bkScope">Zakres</label><select class="select" id="bkScope"><option value="all">Wszystkie modele</option>' +
@@ -1798,6 +1946,7 @@
   function bindModels() {
     const C = S.data.calculator;
     bindCsv();
+    bindAlign();
     $('#cq').addEventListener('input', e => { S.cq = e.target.value; $('#modelList').innerHTML = modelListHtml(); });
     $('#modelList').addEventListener('change', e => {
       const sel = e.target.closest('select[data-ma="addsize"]');
