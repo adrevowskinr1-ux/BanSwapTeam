@@ -95,6 +95,29 @@
 
     BS.observe(root);
     if (images.length) gallery(images, it.title);
+    seo(it, images);
+  }
+
+  // Dane dla Google (cena, dostępność, zdjęcia) i opis strony
+  function seo(it, images) {
+    const abs = u => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
+    const desc = (it.description || it.title || '').replace(/\s+/g, ' ').slice(0, 155);
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta && desc) meta.setAttribute('content', desc);
+    const ld = {
+      '@context': 'https://schema.org', '@type': 'Product', name: it.title, description: desc || it.title,
+      image: images.map(abs),
+      offers: {
+        '@type': 'Offer', price: Number(it.price) || 0, priceCurrency: 'PLN', url: location.href,
+        availability: it.status === 'sold' ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+        itemCondition: it.condition === 'Nowy' ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition'
+      }
+    };
+    if (/iphone|ipad|apple/i.test((it.model || '') + ' ' + it.title)) ld.brand = { '@type': 'Brand', name: 'Apple' };
+    const s = document.createElement('script');
+    s.type = 'application/ld+json';
+    s.textContent = JSON.stringify(ld);
+    document.head.appendChild(s);
   }
 
   function gallery(images, title) {

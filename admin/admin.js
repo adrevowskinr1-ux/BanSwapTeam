@@ -705,6 +705,7 @@
     if (doc === 'calculator') {
       const bp = document.getElementById('batPreview');
       if (bp) bp.innerHTML = batPreviewHtml();
+      document.querySelectorAll('[data-optprev]').forEach(el => { el.innerHTML = optPreviewHtml(Number(el.dataset.optprev)); });
     }
     const sum = el.closest('.list-item');
     if (sum && el.dataset.sum !== undefined) {
@@ -1876,6 +1877,8 @@
             }).join('') +
           '</tbody></table>' +
           '<div class="add-row"><button type="button" class="btn btn-ghost btn-sm" data-oa="add" data-g="' + gi + '">' + icon('plus') + 'Dodaj opcję</button></div>' +
+          '<details class="opt-prev" data-key="optprev-' + esc(g.id) + '"><summary>' + icon('eye') + 'Podgląd: ile to zmienia dla przykładowych telefonów</summary>' +
+            '<div data-optprev="' + gi + '">' + optPreviewHtml(gi) + '</div></details>' +
         '</div>';
       }).join('') +
       '<div class="add-row"><button type="button" class="btn btn-ghost" data-ga="add">' + icon('plus') + 'Dodaj nową sekcję pytań</button></div>';
@@ -1907,6 +1910,21 @@
     });
     return out;
   }
+  function optPreviewHtml(gi) {
+    const g = (S.data.calculator.groups || [])[gi];
+    const samples = samplePrices();
+    const opts = ((g && g.options) || []).filter(o => Number(o.value));
+    if (!opts.length || !samples.length) return '<p class="help" style="margin:10px 0 0">Brak opcji zmieniających cenę.</p>';
+    return '<div class="table-wrap" style="max-height:none"><table class="csv-table bat-table"><thead><tr><th>Opcja</th>' +
+      samples.map(x => '<th>' + esc(x.label) + '<small class="pct">' + BS.price(x.price) + '</small></th>').join('') + '</tr></thead><tbody>' +
+      opts.map(o => '<tr><td>' + esc(o.label || '—') + '</td>' + samples.map(x => {
+        const v = calcAmount(x.price, o.value, o.unit, o);
+        return '<td><b class="' + (v < 0 ? 'neg' : v > 0 ? 'pos' : '') + '">' + (v ? (v > 0 ? '+' : '−') + BS.num(Math.abs(v)) + ' zł' : '0 zł') + '</b>' +
+          (v ? '<small class="pct">' + Math.round(Math.abs(v) / x.price * 100) + '% ceny</small>' : '') + '</td>';
+      }).join('') + '</tr>').join('') +
+      '</tbody></table></div>';
+  }
+
   function batPreviewHtml() {
     const C = S.data.calculator;
     const tiers = ((C.battery && C.battery.tiers) || []).slice().sort((a, b) => Number(a.below) - Number(b.below));
@@ -2051,7 +2069,9 @@
         f.text('contact.messenger', 'Messenger (link)', { ph: 'https://m.me/twoja-strona' }) +
         f.text('contact.city', 'Lokalizacja', { ph: 'np. Warszawa i okolice / wysyłka' }) +
         f.text('contact.hours', 'Godziny kontaktu', { ph: 'np. pon–sob 9–20' }) +
-      '</div></div>' +
+      '</div>' +
+      f.toggle('contact.hideFloating', 'Ukryj pływający przycisk kontaktu', { help: 'Zielony przycisk w prawym dolnym rogu każdej strony. Prowadzi na WhatsApp, a gdy go nie ma, do telefonu, Messengera lub e-maila.' }) +
+      '</div>' +
       '<div class="panel"><h2>Formularz zgłoszeń z kalkulatora</h2>' +
         '<p class="help">Bez ustawień formularz otwiera program pocztowy klienta z gotową wiadomością na Twój e-mail (pole wyżej). ' +
         'Żeby zgłoszenia przychodziły automatycznie, załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres.</p>' +

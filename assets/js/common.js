@@ -170,9 +170,11 @@
     const st = BS.STATUS[it.status] || BS.STATUS.active;
     const img = BS.safeSrc((it.images || [])[0]);
     const specs = [it.storage, it.battery ? 'Bateria ' + it.battery + '%' : '', it.condition].filter(Boolean);
+    const isNew = it.createdAt && Date.now() - new Date(it.createdAt).getTime() < 3 * 86400000;
     const leftTag = it.status === 'sold' || it.status === 'reserved'
       ? '<span class="tag ' + st.tag + '">' + st.label + '</span>'
-      : (it.featured ? '<span class="tag tag-featured">' + BS.icon('star', 'width="12" height="12"') + ' Polecane</span>' : '<span></span>');
+      : it.featured ? '<span class="tag tag-featured">' + BS.icon('star', 'width="12" height="12"') + ' Polecane</span>'
+      : isNew ? '<span class="tag tag-new">Nowość</span>' : '<span></span>';
     return '<a class="listing-card reveal' + (it.status === 'sold' ? ' is-sold' : '') + '" href="ogloszenie.html?id=' + encodeURIComponent(it.id) + '">' +
       '<div class="listing-media">' +
         (img ? '<img src="' + BS.esc(img) + '" alt="' + BS.esc(it.title) + '" loading="lazy">' : '<div class="noimg">' + BS.icon('smartphone') + '</div>') +
@@ -312,6 +314,25 @@
     });
   }
 
+  /* ---------- Pływający przycisk kontaktu ---------- */
+  function renderFab(site) {
+    const c = site.contact || {};
+    if (c.hideFloating || document.querySelector('.fab')) return;
+    let href = '', label = '', ic = 'phone', ext = false, aria = '';
+    if (c.whatsapp) { href = BS.waLink(c.whatsapp, 'Dzień dobry, mam pytanie o telefon.'); label = 'WhatsApp'; ic = 'chat'; ext = true; aria = 'Napisz na WhatsApp'; }
+    else if (c.phone) { href = 'tel:' + BS.digits(c.phone); label = c.phone; aria = 'Zadzwoń: ' + c.phone; }
+    else if (BS.safeUrl(c.messenger)) { href = BS.safeUrl(c.messenger); label = 'Messenger'; ic = 'chat'; ext = true; aria = 'Napisz na Messengerze'; }
+    else if (c.email) { href = 'mailto:' + c.email; label = 'Napisz do nas'; ic = 'mail'; aria = 'Napisz e-mail'; }
+    if (!href) return;
+    const a = document.createElement('a');
+    a.className = 'fab';
+    a.href = href;
+    if (ext) { a.target = '_blank'; a.rel = 'noopener'; }
+    a.setAttribute('aria-label', aria);
+    a.innerHTML = BS.icon(ic) + '<span>' + BS.esc(label) + '</span>';
+    document.body.appendChild(a);
+  }
+
   /* ---------- Animacje przy przewijaniu ---------- */
   let io = null;
   BS.observe = function (root) {
@@ -340,6 +361,7 @@
       applyBrand(site);
       renderAnnouncement(site);
       renderFooter(site);
+      renderFab(site);
       BS.observe();
     };
     if (document.readyState === 'loading') {

@@ -107,11 +107,12 @@
     if (g.type === 'single') {
       body = '<div class="option-cards">' + (g.options || []).map(o =>
         '<label class="option-card"><input type="radio" name="g_' + esc(g.id) + '" value="' + esc(o.id) + '"' + (gs.selected === o.id ? ' checked' : '') + '>' +
-        '<span class="oc"><b>' + esc(o.label) + '</b>' + (o.hint ? '<small>' + esc(o.hint) + '</small>' : '') + '</span></label>').join('') + '</div>';
+        '<span class="oc"><b>' + esc(o.label) + '</b>' + (o.hint ? '<small>' + esc(o.hint) + '</small>' : '') +
+        '<em class="impact" data-g="' + esc(g.id) + '" data-o="' + esc(o.id) + '"></em></span></label>').join('') + '</div>';
     } else {
       const checks = '<div class="check-grid">' + (g.options || []).map(o =>
         '<label class="check"><input type="checkbox" data-group="' + esc(g.id) + '" value="' + esc(o.id) + '"' + (gs.selected.has(o.id) ? ' checked' : '') + '>' +
-        '<span>' + esc(o.label) + '</span></label>').join('') + '</div>';
+        '<span>' + esc(o.label) + '<em class="impact" data-g="' + esc(g.id) + '" data-o="' + esc(o.id) + '"></em></span></label>').join('') + '</div>';
       const note = g.note && g.note.label
         ? '<div class="field" style="margin:14px 0 0"><label for="note_' + esc(g.id) + '">' + esc(g.note.label) + '</label>' +
           '<textarea class="textarea" rows="2" id="note_' + esc(g.id) + '" data-note="' + esc(g.id) + '" placeholder="' + esc(g.note.placeholder || '') + '"></textarea></div>'
@@ -174,6 +175,20 @@
     setTimeout(() => { if (el._anim === id) el.textContent = BS.price(to, cur); }, dur + 60);
   }
 
+  // Przy każdej opcji pokaż, ile zmienia cenę wybranego telefonu
+  function updateImpacts() {
+    const m = currentModel();
+    const base = m ? Number((m.prices || {})[state.storage]) || 0 : 0;
+    const cur = (C.settings || {}).currency || 'zł';
+    document.querySelectorAll('.impact').forEach(el => {
+      const g = (C.groups || []).find(x => x.id === el.dataset.g);
+      const o = g && (g.options || []).find(x => x.id === el.dataset.o);
+      const v = o && base ? amount(base, o.value, o.unit, o) : 0;
+      el.textContent = v ? signed(v, cur) : '';
+      el.className = 'impact' + (v > 0 ? ' pos' : v < 0 ? ' neg' : '');
+    });
+  }
+
   function updateSummary() {
     const m = currentModel();
     const r = compute();
@@ -198,6 +213,7 @@
         (r.minApplied ? '<li><span>Minimalna cena skupu</span><b>' + BS.price(r.total, r.cur) + '</b></li>' : '');
     }
     updateBattery();
+    updateImpacts();
   }
 
   function summaryText() {
