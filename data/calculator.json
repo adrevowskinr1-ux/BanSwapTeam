@@ -397,16 +397,20 @@
         {
           "id": "new",
           "label": "Jak nowy",
-          "value": 200,
-          "unit": "zl",
-          "hint": "Brak śladów użytkowania"
+          "value": 10,
+          "unit": "pct",
+          "hint": "Brak śladów użytkowania",
+          "min": 40,
+          "max": 200
         },
         {
           "id": "verygood",
           "label": "Bardzo dobry",
-          "value": 100,
-          "unit": "zl",
-          "hint": "Minimalne, ledwo widoczne ślady"
+          "value": 5,
+          "unit": "pct",
+          "hint": "Minimalne, ledwo widoczne ślady",
+          "min": 20,
+          "max": 100
         },
         {
           "id": "good",
@@ -419,16 +423,20 @@
         {
           "id": "average",
           "label": "Średni",
-          "value": -250,
-          "unit": "zl",
-          "hint": "Wyraźne rysy i otarcia"
+          "value": -13,
+          "unit": "pct",
+          "hint": "Wyraźne rysy i otarcia",
+          "min": 50,
+          "max": 250
         },
         {
           "id": "bad",
           "label": "Mocno zużyty",
-          "value": -600,
-          "unit": "zl",
-          "hint": "Głębokie rysy, odpryski, wgniecenia"
+          "value": -30,
+          "unit": "pct",
+          "hint": "Głębokie rysy, odpryski, wgniecenia",
+          "min": 120,
+          "max": 600
         }
       ]
     },
