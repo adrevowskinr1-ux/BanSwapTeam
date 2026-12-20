@@ -42,6 +42,7 @@ EXTRA_PAGES = 3      # dodatkowe strony dla pamięci, których wciąż brakuje
 DELAY = (2.5, 4.5)   # przerwa między pobraniami (s) — spokojnie, jak człowiek
 MIN_PRICE = 100      # cena poniżej to zwykle „zamiana”, żart albo pomyłka
 TRIM = (0.6, 1.6)    # ceny dalej niż ×0,6–×1,6 od wstępnej mediany odpadają jako odstające
+MIN_NEW_SIZE = 3     # pamięć, której nie ma w kalkulatorze, musi mieć co najmniej tyle ogłoszeń
 A = re.ASCII
 
 
@@ -528,7 +529,9 @@ def main():
         parts = []
         for s in sorted(prices, key=int):
             st = stats(prices[s])
-            if not st:
+            # pamięć spoza kalkulatora (np. „iPhone 14 64 GB”) to zwykle pomyłka sprzedającego:
+            # bierzemy ją dopiero, gdy potwierdza ją kilka ogłoszeń
+            if not st or (s not in sizes and st['count'] < MIN_NEW_SIZE):
                 continue
             accepted += st['count']
             rows.append(dict({'model': name, 'storage': s, 'scannedAt': now}, **st))
@@ -557,7 +560,7 @@ def main():
         'complete': not failed and not only,
         'rules': {
             'state': 'używane', 'business': 'bez ofert firm', 'working': 'tylko jasno opisane jako sprawne',
-            'target': TARGET, 'trim': list(TRIM), 'minPrice': MIN_PRICE,
+            'target': TARGET, 'trim': list(TRIM), 'minPrice': MIN_PRICE, 'minNewSize': MIN_NEW_SIZE,
         },
         'summary': {
             'models': len(models) - len(failed), 'ads': ads_total, 'accepted': accepted,
