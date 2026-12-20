@@ -85,6 +85,15 @@
     if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('//')) return '';
     return u.replace(/^\/+/, '');
   };
+  // Webhook Discorda zapisany jako 'b64r:' + base64(odwrócony adres), żeby boty nie wyłapywały go z plików
+  BS.DISCORD_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+  BS.discordHook = function (v) {
+    v = String(v || '').trim();
+    if (v.indexOf('b64r:') === 0) {
+      try { v = atob(v.slice(5)).split('').reverse().join(''); } catch (e) { return ''; }
+    }
+    return BS.DISCORD_RE.test(v) ? v : '';
+  };
   BS.digits = function (s) { return String(s || '').replace(/[^\d+]/g, ''); };
   BS.waLink = function (num, text) {
     let d = String(num || '').replace(/\D/g, '');

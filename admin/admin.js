@@ -2072,10 +2072,19 @@
       '</div>' +
       f.toggle('contact.hideFloating', 'Ukryj pływający przycisk kontaktu', { help: 'Zielony przycisk w prawym dolnym rogu każdej strony. Prowadzi na WhatsApp, a gdy go nie ma, do telefonu, Messengera lub e-maila.' }) +
       '</div>' +
-      '<div class="panel"><h2>Formularz zgłoszeń z kalkulatora</h2>' +
-        '<p class="help">Bez ustawień formularz otwiera program pocztowy klienta z gotową wiadomością na Twój e-mail (pole wyżej). ' +
-        'Żeby zgłoszenia przychodziły automatycznie, załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres.</p>' +
-        f.text('contact.formEndpoint', 'Adres formularza (opcjonalnie)', { ph: 'https://formspree.io/f/xxxxxxx' }) + '</div>' +
+      '<div class="panel"><h2>Zgłoszenia z kalkulatora</h2>' +
+        '<p class="help">Gdy klient kliknie „Wyślij zgłoszenie” w wycenie, zgłoszenie może przyjść na Twój kanał na Discordzie: model, cena, stan, uszkodzenia i dane kontaktowe. ' +
+        'Bez ustawień formularz otwiera program pocztowy klienta z gotową wiadomością na Twój e-mail.</p>' +
+        '<div class="field"><label for="dcHook">Webhook Discord</label>' +
+          '<div class="url-row"><input class="input mono" id="dcHook" type="url" spellcheck="false" autocomplete="off" placeholder="https://discord.com/api/webhooks/…" value="' + esc(BS.discordHook(S2.contact.discordHook)) + '">' +
+          '<button class="btn btn-sm btn-ghost" type="button" id="dcTest">' + icon('chat') + 'Wyślij test</button></div>' +
+          '<div id="dcMsg"></div>' +
+          '<div class="help" style="margin-top:8px">Jak go zdobyć: na Discordzie kliknij zębatkę przy kanale → <b>Integracje</b> → <b>Webhooki</b> → <b>Nowy webhook</b> → <b>Kopiuj URL webhooka</b> i wklej tutaj. ' +
+          'Najlepiej załóż osobny kanał tylko na zgłoszenia. Adres jest zapisany w plikach strony w ukrytej formie, żeby nie wyłapały go automatyczne boty. ' +
+          'Gdyby na kanał zaczął przychodzić spam, usuń webhook na Discordzie i wklej nowy.</div></div>' +
+        '<details style="margin-top:6px"><summary class="linkish" style="list-style:none">Zgłoszenia na e-mail (Formspree, opcjonalnie)</summary><div style="margin-top:12px">' +
+          f.text('contact.formEndpoint', 'Adres formularza Formspree', { ph: 'https://formspree.io/f/xxxxxxx', help: 'Załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres. Działa razem z Discordem.' }) +
+        '</div></details></div>' +
       '<div class="panel"><h2>Profile sprzedażowe</h2><p class="help">Linki do Twoich profili ze wszystkimi ofertami. Pokażą się pod listą ogłoszeń i w stopce.</p><div class="form-grid">' +
         f.text('marketplaces.olx', 'Profil OLX', { ph: 'https://www.olx.pl/oferty/uzytkownik/…' }) +
         f.text('marketplaces.allegroLokalnie', 'Profil Allegro Lokalnie', { ph: 'https://allegrolokalnie.pl/uzytkownik/…' }) +
@@ -2087,6 +2096,36 @@
       '</div>',
       'site');
     $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+
+    // Webhook Discorda: zapis w ukrytej formie + wiadomość testowa
+    const hookIn = $('#dcHook'), hookMsg = $('#dcMsg');
+    const say = (type, html) => { hookMsg.innerHTML = html ? '<div class="imp ' + type + '" style="display:block">' + html + '</div>' : ''; };
+    hookIn.addEventListener('input', () => {
+      const v = hookIn.value.trim();
+      if (!v) { S2.contact.discordHook = ''; say('', ''); }
+      else if (BS.DISCORD_RE.test(v)) { S2.contact.discordHook = 'b64r:' + btoa(v.split('').reverse().join('')); say('', ''); }
+      else { say('err', 'To nie wygląda na adres webhooka Discorda. Powinien zaczynać się od https://discord.com/api/webhooks/'); return; }
+      updateSavebar();
+    });
+    $('#dcTest').addEventListener('click', async () => {
+      const v = hookIn.value.trim();
+      if (!BS.DISCORD_RE.test(v)) { say('err', 'Najpierw wklej poprawny adres webhooka.'); return; }
+      say('run', '<span class="spinner sm"></span> Wysyłam wiadomość testową…');
+      try {
+        const res = await fetch(v + '?wait=true', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: 'BanSwap – wyceny', allowed_mentions: { parse: [] },
+            content: '✅ Test z panelu BanSwap Team: zgłoszenia z kalkulatora wyceny będą przychodzić na ten kanał.'
+          })
+        });
+        if (res.ok) say('ok', 'Wysłano! Sprawdź kanał na Discordzie.' + (dirtyDocs().indexOf('site') >= 0 ? ' Pamiętaj, żeby kliknąć „Zapisz i opublikuj”.' : ''));
+        else if (res.status === 404 || res.status === 401) say('err', 'Discord nie zna tego webhooka. Mógł zostać usunięty – utwórz nowy i wklej jego adres.');
+        else say('err', 'Discord odpowiedział błędem ' + res.status + '. Spróbuj za chwilę.');
+      } catch (e) {
+        say('err', 'Brak połączenia z Discordem. Sprawdź internet i spróbuj ponownie.');
+      }
+    });
   }
 
   /* ---------- Ustawienia ---------- */

@@ -25,6 +25,7 @@ W panelu można:
 - wczytać ceny z pliku CSV (np. statystyki OLX: Model, Pamięć, Mediana, Liczba) z podglądem zmian,
   ustawieniem procentu mediany i automatycznym pomijaniem podejrzanych cen,
 - edytować teksty strony, FAQ, dane kontaktowe, linki do profili i pasek z promocją,
+- ustawić webhook Discorda, na który przychodzą zgłoszenia z kalkulatora (Kontakt i linki),
 - oglądać podgląd zmian przed publikacją.
 
 ### Jak to działa

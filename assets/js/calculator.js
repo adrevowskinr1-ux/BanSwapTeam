@@ -216,13 +216,9 @@
     updateImpacts();
   }
 
-  function summaryText() {
-    const m = currentModel();
-    const r = compute();
-    const lines = [];
-    lines.push('Numer wyceny: ' + ref);
-    lines.push('Urządzenie: ' + (m ? m.name : '-') + (state.storage ? ' ' + BS.storageLabel(state.storage) : ''));
-    if (C.battery && C.battery.enabled) lines.push('Bateria: ' + state.battery + '%');
+  // Co klient zaznaczył: [{ title, value, single }]
+  function selections() {
+    const out = [];
     (C.groups || []).forEach(g => {
       const gs = state.groups[g.id];
       if (!gs) return;
@@ -235,11 +231,59 @@
       } else {
         picked = (g.options || []).filter(o => gs.selected.has(o.id)).map(o => o.label).join(', ') || 'brak';
       }
-      lines.push(g.title + ': ' + picked);
-      if (gs.note && (!g.gate || gs.gate)) lines.push('  ' + (g.note && g.note.label ? g.note.label : 'Uwagi') + ': ' + gs.note);
+      if (gs.note && (!g.gate || gs.gate)) picked += '\n' + (g.note && g.note.label ? g.note.label : 'Uwagi') + ': ' + gs.note;
+      out.push({ title: g.title, value: picked, single: g.type === 'single' });
     });
-    lines.push('Szacowana wartość: ' + (r.na ? 'wycena indywidualna' : BS.price(r.total, r.cur).replace(/ /g, ' ')));
+    return out;
+  }
+  function deviceName() {
+    const m = currentModel();
+    return (m ? m.name : '-') + (state.storage ? ' ' + BS.storageLabel(state.storage) : '');
+  }
+  function priceText() {
+    const r = compute();
+    return r.na ? 'wycena indywidualna' : BS.price(r.total, r.cur).replace(/\u00a0/g, ' ');
+  }
+
+  function summaryText() {
+    const lines = ['Numer wyceny: ' + ref, 'Urządzenie: ' + deviceName()];
+    if (C.battery && C.battery.enabled) lines.push('Bateria: ' + state.battery + '%');
+    selections().forEach(x => lines.push(x.title + ': ' + x.value.replace(/\n/g, '\n  ')));
+    lines.push('Szacowana wartość: ' + priceText());
     return lines.join('\n');
+  }
+
+  // Wiadomość na Discorda (webhook)
+  function discordPayload(k) {
+    const cut = (v, n) => {
+      v = String(v == null ? '' : v).trim();
+      return !v ? '—' : v.length > n ? v.slice(0, n - 1) + '…' : v;
+    };
+    const device = deviceName(), price = priceText();
+    const fields = [
+      { name: 'Wycena', value: cut(price, 100), inline: true },
+      { name: 'Numer wyceny', value: cut(ref, 50), inline: true }
+    ];
+    if (C.battery && C.battery.enabled) fields.push({ name: 'Bateria', value: state.battery + '%', inline: true });
+    selections().forEach(x => fields.push({ name: cut(x.title, 200), value: cut(x.value, 900), inline: x.single }));
+    fields.push(
+      { name: 'Imię', value: cut(k.name, 200), inline: true },
+      { name: 'Telefon', value: cut(k.phone, 100), inline: true },
+      { name: 'E-mail', value: cut(k.email, 200), inline: true }
+    );
+    if (k.msg) fields.push({ name: 'Wiadomość', value: cut(k.msg, 1000) });
+    return {
+      username: 'BanSwap – wyceny',
+      content: cut('Nowe zgłoszenie z wyceny: ' + device + ' – ' + price, 300),
+      allowed_mentions: { parse: [] },
+      embeds: [{
+        title: cut(device + ' – ' + price, 250),
+        color: 0x3b82f6,
+        fields: fields.slice(0, 25),
+        timestamp: new Date().toISOString(),
+        footer: { text: 'Kalkulator wyceny · ' + location.hostname }
+      }]
+    };
   }
 
   /* ---------- Zdarzenia ---------- */
@@ -290,26 +334,48 @@
       const text = summaryText() + '\n\nKontakt:\nImię: ' + name + (phone ? '\nTelefon: ' + phone : '') + (email ? '\nE-mail: ' + email : '') + (msg ? '\nWiadomość: ' + msg : '');
       const c = (site && site.contact) || {};
       const endpoint = BS.safeUrl(c.formEndpoint);
+      const hook = BS.discordHook(c.discordHook);
       const btn = $('#sendBtn');
+      const done = () => {
+        localStorage.setItem('bs_lead_ts', String(Date.now()));
+        $('#leadForm').classList.add('hidden');
+        showMsg('ok', 'Dziękujemy! Zgłoszenie ' + ref + ' zostało wysłane. Odezwiemy się najszybciej, jak to możliwe.');
+      };
 
-      if (endpoint) {
+      // Pole-pułapka na boty: człowiek go nie widzi i nie wypełnia
+      const trap = document.getElementById('fCompany');
+      if (trap && trap.value) { done(); return; }
+      const last = Number(localStorage.getItem('bs_lead_ts')) || 0;
+      if (Date.now() - last < 60000) return showMsg('err', 'Zgłoszenie zostało już wysłane. Jeśli chcesz wysłać kolejne, spróbuj za minutę.');
+
+      if (hook || endpoint) {
         btn.disabled = true;
         btn.textContent = 'Wysyłanie…';
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({ _subject: 'Wycena ' + ref, ref, name, phone, email, message: text })
-          });
-          if (!res.ok) throw new Error(res.status);
-          $('#leadForm').classList.add('hidden');
-          showMsg('ok', 'Dziękujemy! Zgłoszenie ' + ref + ' zostało wysłane. Odezwiemy się najszybciej, jak to możliwe.');
-        } catch (err) {
-          showMsg('err', 'Nie udało się wysłać formularza. Skorzystaj z kontaktu poniżej i podaj numer wyceny ' + ref + '.');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Wyślij zgłoszenie';
+        let ok = false;
+        if (hook) {
+          try {
+            const res = await fetch(hook + '?wait=true', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(discordPayload({ name, phone, email, msg }))
+            });
+            ok = res.ok;
+          } catch (err) { /* spróbuj innej drogi */ }
         }
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+              body: JSON.stringify({ _subject: 'Wycena ' + ref, ref, name, phone, email, message: text })
+            });
+            ok = ok || res.ok;
+          } catch (err) { /* obsłużone niżej */ }
+        }
+        btn.disabled = false;
+        btn.textContent = 'Wyślij zgłoszenie';
+        if (ok) { done(); return; }
+        showMsg('err', 'Nie udało się wysłać zgłoszenia. Skorzystaj z kontaktu poniżej i podaj numer wyceny ' + ref + '.');
         return;
       }
       if (c.email) {
