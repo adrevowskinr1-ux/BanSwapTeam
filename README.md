@@ -22,8 +22,10 @@ W panelu można:
 
 - dodawać, edytować i usuwać ogłoszenia (zdjęcia, cena, link do OLX/Allegro, status: dostępne / zarezerwowane / sprzedane / ukryte),
 - zmieniać ceny w kalkulatorze (też hurtowo o % lub zł), dodawać modele, warianty pamięci, pytania i opcje,
-- wczytać ceny z pliku CSV (np. statystyki OLX: Model, Pamięć, Mediana, Liczba) z podglądem zmian,
-  ustawieniem procentu mediany i automatycznym pomijaniem podejrzanych cen,
+- brać ceny z rynku: automatyczny skan OLX (co noc albo przyciskiem „Skanuj teraz”) albo plik CSV
+  (np. statystyki OLX: Model, Pamięć, Mediana, Liczba), z podglądem zmian, ustawieniem procentu mediany
+  i automatycznym pomijaniem podejrzanych cen; pod każdą ceną modelu widać medianę z OLX,
+- sprawdzić i wyrównać ceny (większa pamięć droższa, nowszy i lepszy model nie tańszy),
 - edytować teksty strony, FAQ, dane kontaktowe, linki do profili i pasek z promocją,
 - ustawić webhook Discorda, na który przychodzą zgłoszenia z kalkulatora (Kontakt i linki),
 - oglądać podgląd zmian przed publikacją.
@@ -38,7 +40,7 @@ Przy pierwszym logowaniu na danym urządzeniu panel prosi o token GitHub:
 
 1. https://github.com/settings/personal-access-tokens/new (token „fine-grained”).
 2. Repository access → *Only select repositories* → `BanSwapTeam`.
-3. Permissions → `Contents: Read and write` i `Actions: Read and write` (automatyczny import z OLX/Allegro),
+3. Permissions → `Contents: Read and write` i `Actions: Read and write` (import z OLX/Allegro i skan rynku),
    opcjonalnie `Pages: Read-only`, żeby panel pokazywał postęp publikacji.
 4. Wklej token w panelu i ustal hasło. Token jest szyfrowany tym hasłem i zostaje tylko w tej przeglądarce.
 
@@ -52,6 +54,24 @@ Panel uruchamia workflow `.github/workflows/import-offer.yml` (GitHub Actions), 
 miasto, opis i zdjęcia, zapisuje je w `imports/<id>.json` i `uploads/listings/<id>/`,
 a panel wypełnia nimi formularz. Wypełniane jest tylko to, co jest podane w ogłoszeniu.
 Niezapisane importy są automatycznie sprzątane po 3 dniach.
+
+### Skan rynku OLX
+
+Workflow `.github/workflows/market-scan.yml` uruchamia się sam codziennie ok. 3:00 w nocy, a na żądanie
+przyciskiem „Skanuj teraz” (Kalkulator → Modele i ceny → Ceny z rynku). Skrypt `.github/scripts/market_scan.py`
+przegląda na OLX używane telefony każdego aktywnego modelu z kalkulatora (najnowsze ogłoszenia, ok. 50 na stronę),
+odrzuca oferty firm, telefony uszkodzone, zablokowane, części i ceny odstające, a z ofert jasno opisanych
+jako sprawne liczy medianę, kwartyle, średnią, minimum i maksimum dla każdej pamięci (do 30 ogłoszeń na wariant
+i więcej). Reguły rozpoznawania usterek są takie same jak we wtyczce *OLX iPhone Market Analyzer 1.2.0*.
+
+Wynik trafia do `data/market.json` — zapisywane są tylko liczby, bez tytułów, opisów i danych sprzedających.
+Ten sam plik jest dostępny publicznie pod adresem strony (`/data/market.json`), więc mogą z niego korzystać
+też inne narzędzia, np. wtyczka do przeglądarki. Skan trwa zwykle 10–20 minut. Jeśli któregoś modelu nie uda się
+sprawdzić, zostają jego ceny z poprzedniego skanu (z datą). Ręcznie, w zakładce Actions na GitHubie, można też
+uruchomić skan tylko wybranych modeli albo w trybie testowym.
+
+GitHub wyłącza zaplanowane workflow w repozytoriach bez aktywności przez 60 dni. Gdyby nocny skan przestał się
+robić, wystarczy kliknąć „Skanuj teraz” albo włączyć go ponownie w zakładce Actions.
 
 ### Edycja plików lokalnie
 
@@ -67,6 +87,7 @@ assets/js/*.js         skrypty poszczególnych stron
 data/site.json         treści strony, kontakt, linki
 data/calculator.json   modele, ceny i opcje kalkulatora
 data/listings.json     ogłoszenia
+data/market.json       mediany cen z ostatniego skanu OLX
 uploads/               zdjęcia wgrane z panelu
 admin/                 panel admina
 ```

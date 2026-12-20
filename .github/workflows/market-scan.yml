@@ -1,0 +1,67 @@
+# Skan rynku używanych iPhone'ów na OLX: co noc sam albo przyciskiem „Skanuj teraz” w panelu admina.
+# Liczy mediany cen dla każdego aktywnego modelu z kalkulatora i zapisuje je w data/market.json
+# (same liczby — bez tytułów, opisów i danych sprzedających).
+name: Skan rynku OLX
+
+on:
+  schedule:
+    - cron: '17 2 * * *'   # codziennie ok. 3:17 (zimą) / 4:17 (latem) czasu polskiego
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Tylko te modele, po przecinku (puste = wszystkie aktywne z kalkulatora)
+        required: false
+        default: ''
+      dry_run:
+        description: Tryb testowy (tylko sprawdź, nic nie zapisuj)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Skanuj OLX
+        env:
+          MODELS: ${{ inputs.models }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python .github/scripts/market_scan.py --models "$MODELS" --max-minutes 30 --dry-run
+          else
+            python .github/scripts/market_scan.py --models "$MODELS" --max-minutes 30
+          fi
+
+      - name: Zapisz wyniki w repozytorium
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/market.json
+          if git diff --cached --quiet; then
+            echo "Brak zmian do zapisania"
+            exit 0
+          fi
+          git commit --quiet -m "Skan rynku OLX $(date -u +%Y-%m-%d)"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase --quiet origin "$GITHUB_REF_NAME" && git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            sleep $((i * 3))
+          done
+          echo "Nie udało się zapisać wyników skanu"
+          exit 1

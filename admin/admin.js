@@ -54,6 +54,8 @@
   const presetKey = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const STATUSES = [['active', 'Dostępne'], ['reserved', 'Zarezerwowane'], ['sold', 'Sprzedane'], ['hidden', 'Ukryte']];
   const IMPORT_WORKFLOW = 'import-offer.yml';
+  const MARKET_WORKFLOW = 'market-scan.yml';
+  const MARKET_PATH = 'data/market.json';
   const PLATFORM_OPTS = [['olx', 'OLX'], ['allegro-lokalnie', 'Allegro Lokalnie'], ['allegro', 'Allegro'], ['other', 'Inna strona']];
 
   function detectRepo() {
@@ -128,6 +130,11 @@
     return '../' + path.replace(/^\/+/, '');
   }
   const toast = (m, ms) => BS.toast(m, ms);
+  // 1 cenę, 2–4 ceny, 5 cen (oraz 22 ceny, 25 cen…)
+  function cen(n, nominative) {
+    const t = n % 100, u = n % 10;
+    return n + (n === 1 ? (nominative ? ' cena' : ' cenę') : (u >= 2 && u <= 4 && (t < 12 || t > 14)) ? ' ceny' : ' cen');
+  }
 
   /* ---------- Szyfrowanie tokenu ---------- */
   const te = new TextEncoder(), td = new TextDecoder();
@@ -706,11 +713,12 @@
       const bp = document.getElementById('batPreview');
       if (bp) bp.innerHTML = batPreviewHtml();
       document.querySelectorAll('[data-optprev]').forEach(el => { el.innerHTML = optPreviewHtml(Number(el.dataset.optprev)); });
+      if (/prices|name/.test(el.dataset.bind)) mkHints();
       const at = document.getElementById('alignTable');
       if (at && /prices|name|active/.test(el.dataset.bind)) {
         at.innerHTML = alignTableHtml();
         const sm = document.querySelector('details[data-key="align"] summary small');
-        if (sm) { const n = alignPrices().length; sm.textContent = n ? 'Do poprawy: ' + n + ' cen' : 'Wszystkie ceny się zgadzają'; }
+        if (sm) { const n = alignPrices().length; sm.textContent = n ? 'Do poprawy: ' + cen(n, true) : 'Wszystkie ceny się zgadzają'; }
       }
     }
     const sum = el.closest('.list-item');
@@ -1525,7 +1533,8 @@
       '</div>' +
       '<div class="prices">' + sizes.map(s =>
         '<div class="price-in"><span>' + esc(BS.storageLabel(s)) + '<button type="button" data-ma="rmsize" data-i="' + i + '" data-size="' + esc(s) + '" title="Usuń wariant">×</button></span>' +
-        '<div class="input-group"><input class="input" type="number" min="0" step="10" data-type="number" data-bind="models.' + i + '.prices.' + esc(s) + '" value="' + esc(m.prices[s]) + '" placeholder="indyw." aria-label="Cena ' + esc(BS.storageLabel(s)) + '"><span class="suffix">zł</span></div></div>').join('') +
+        '<div class="input-group"><input class="input" type="number" min="0" step="10" data-type="number" data-bind="models.' + i + '.prices.' + esc(s) + '" value="' + esc(m.prices[s]) + '" placeholder="indyw." aria-label="Cena ' + esc(BS.storageLabel(s)) + '"><span class="suffix">zł</span></div>' +
+        '<small class="mk-hint" data-mkh="' + i + '|' + esc(s) + '">' + mkHint(m, s) + '</small></div>').join('') +
         (free.length ? '<select class="select add-size" data-ma="addsize" data-i="' + i + '" aria-label="Dodaj wariant pamięci"><option value="">+ pamięć</option>' +
           free.map(s => '<option value="' + s + '">' + BS.storageLabel(s) + '</option>').join('') + '</select>' : '') +
       '</div></div>';
@@ -1538,8 +1547,204 @@
     return html || '<div class="empty"><h3>Brak modeli</h3><p>' + (q ? 'Nic nie pasuje do wyszukiwania.' : 'Dodaj pierwszy model.') + '</p></div>';
   }
 
+  /* ---------- Ceny z rynku: skan OLX na serwerach GitHuba (workflow market-scan.yml) ---------- */
+  const mkWait = ms => new Promise(r => setTimeout(r, ms));
+  const mkRunsPath = () => R() + '/actions/workflows/' + MARKET_WORKFLOW + '/runs?per_page=5';
+  function mkTime(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function mkSetData(data) {
+    S.market.data = data && Array.isArray(data.rows) ? data : null;
+    S.market.index = new Map(((S.market.data || {}).rows || []).map(r => [normName(r.model) + '|' + r.storage, r]));
+  }
+  function mkRow(name, size) {
+    return S.market && S.market.index ? S.market.index.get(normName(name) + '|' + size) || null : null;
+  }
+  function mkSummary() {
+    const m = S.market;
+    if (m && (m.run || m.starting)) return 'Skan OLX trwa…';
+    if (m && m.data) return 'Ostatni skan OLX: ' + mkTime(m.data.updatedAt) + ' · ' + m.data.rows.length + ' wariantów';
+    return 'Mediany z ogłoszeń OLX — skan co noc albo na przycisk';
+  }
+  function mkHint(m, size) {
+    const r = mkRow(m.name, size);
+    if (!r) return '';
+    const raw = m.prices ? m.prices[size] : '';
+    const high = raw !== '' && raw != null && Number(raw) >= r.median;
+    return '<span class="' + (high ? 'hi' : '') + '" title="Mediana z ' + r.count + ' ogłoszeń OLX (skan ' + esc(mkTime(r.scannedAt)) + ')' +
+      (high ? '. Twoja cena skupu jest równa albo wyższa niż typowa cena sprzedaży.' : '') + '">OLX ' + BS.num(r.median) + ' zł</span>';
+  }
+  function mkHints() {
+    const C = S.data.calculator;
+    if (!C) return;
+    document.querySelectorAll('[data-mkh]').forEach(el => {
+      const [i, size] = el.dataset.mkh.split('|');
+      const m = C.models[Number(i)];
+      el.innerHTML = m ? mkHint(m, size) : '';
+    });
+  }
+  function mkCardHtml() {
+    const m = S.market;
+    if (!m || (m.loading && !m.loaded)) return '<div class="mk-card"><div class="mk-info"><span class="spinner sm"></span> Sprawdzam ostatni skan rynku…</div></div>';
+    const d = m.data, run = m.run;
+    let info = '';
+    if (run || m.starting) {
+      const since = run && (run.run_started_at || run.created_at);
+      info = '<b><span class="spinner sm"></span> Skan rynku trwa' + (since ? ' (od ' + esc(mkTime(since)) + ')' : '') + '…</b>' +
+        '<small>Zwykle 10–20 minut. Możesz zamknąć panel — wyniki zapiszą się same.' +
+        (run && run.html_url ? ' <a href="' + esc(run.html_url) + '" target="_blank" rel="noopener">Podgląd na GitHubie</a>' : '') + '</small>';
+    } else if (m.error) {
+      info = '<b>Nie udało się odczytać wyników skanu.</b><small>' + m.error + '</small>';
+    } else if (!d) {
+      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 15 minut, potem robi się sam co noc.</small>';
+    } else {
+      const sm = d.summary || {};
+      const failed = (sm.failed || []).map(f => f.model);
+      info = '<b>Ostatni skan: ' + esc(mkTime(d.updatedAt)) + ' <span class="muted-2">(' + esc(ago(d.updatedAt)) + ')</span></b>' +
+        '<small>' + BS.num(sm.ads || 0) + ' ogłoszeń, w statystykach ' + BS.num(sm.accepted || 0) + ' sprawnych telefonów · ' + d.rows.length + ' wariantów' +
+        (failed.length ? '<br><span class="warn-t">Nie sprawdzono: ' + esc(failed.join(', ')) + (sm.keptFromPrevious ? ' (zostały ceny z wcześniejszego skanu)' : '') + '.</span>' : '') + '</small>';
+    }
+    if (m.failedUrl && !run) info += '<small class="warn-t">Ostatnie uruchomienie skanu się nie udało. <a href="' + esc(m.failedUrl) + '" target="_blank" rel="noopener">Szczegóły</a></small>';
+    if (m.startError) info += '<small class="warn-t">' + m.startError + '</small>';
+    return '<div class="mk-card"><div class="mk-info">' + info + '</div><div class="mk-actions">' +
+      '<button type="button" class="btn btn-sm" data-mk="load"' + (d ? '' : ' disabled') + '>' + icon('coins') + 'Pokaż ceny ze skanu</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-mk="scan"' + (run || m.starting ? ' disabled' : '') + '>' + icon('refresh') + 'Skanuj teraz</button></div></div>' +
+      '<p class="help" style="margin:10px 0 14px">Skan robi się sam co noc (ok. 3:00). Bierze tylko używane telefony od osób prywatnych, jasno opisane jako sprawne — bez uszkodzonych, zablokowanych i części. ' +
+      'Pod każdą ceną na liście modeli widać medianę z OLX; na pomarańczowo, gdy płacisz tyle co rynek albo więcej.</p>';
+  }
+  function mkRefresh() {
+    const card = document.getElementById('mkCard');
+    if (card) card.innerHTML = mkCardHtml();
+    const sum = document.getElementById('mkSum');
+    if (sum) sum.textContent = mkSummary();
+    mkHints();
+  }
+  async function loadMarket(force) {
+    S.market = S.market || {};
+    const m = S.market;
+    if (m.loading || (!force && m.loaded && Date.now() - m.loadedAt < 60000)) { mkRefresh(); return; }
+    m.loading = true;
+    m.error = null;
+    try {
+      const r = await readJSON(MARKET_PATH);
+      mkSetData(r ? r.data : null);
+      m.loaded = true;
+      m.loadedAt = Date.now();
+      if (!m.run && !m.starting) {
+        try {
+          const runs = await gh(mkRunsPath());
+          const run = ((runs && runs.workflow_runs) || []).find(x => x.status !== 'completed');
+          if (run) { m.run = run; mkWatch(); }
+        } catch (e) { if (e instanceof AuthError) throw e; /* brak uprawnień do Actions — wyjaśnimy przy „Skanuj teraz” */ }
+      }
+    } catch (e) {
+      if (e instanceof AuthError) { m.loading = false; handleError(e); return; }
+      m.error = esc(friendlyError(e));
+    }
+    m.loading = false;
+    mkRefresh();
+  }
+  async function mkWatch() {
+    const m = S.market;
+    if (!m || m.watching) return;
+    m.watching = true;
+    try {
+      while (m.run && m.run.status !== 'completed') {
+        await mkWait(15000);
+        if (!S.token) return;
+        try {
+          if (m.run.id) m.run = await gh(R() + '/actions/runs/' + m.run.id);
+        } catch (e) { if (e instanceof AuthError) return; }
+        mkRefresh();
+      }
+      const run = m.run;
+      m.run = null;
+      if (run && run.conclusion === 'success') {
+        m.failedUrl = null;
+        const r = await readJSON(MARKET_PATH);
+        mkSetData(r ? r.data : m.data);
+        m.loadedAt = Date.now();
+        if (S.csv && S.csv.market) mkLoadTable();
+        if (document.getElementById('csvBox') && S.csv && S.csv.market) document.getElementById('csvBox').innerHTML = csvPanelHtml();
+        const sm = (m.data && m.data.summary) || {};
+        toast('Skan rynku gotowy: ' + BS.num(sm.accepted || 0) + ' sprawnych telefonów z ' + BS.num(sm.ads || 0) + ' ogłoszeń. Kliknij „Pokaż ceny ze skanu”.', 6000);
+      } else if (run) {
+        m.failedUrl = run.html_url || null;
+      }
+    } catch (e) {
+      if (e instanceof AuthError) { handleError(e); return; }
+    } finally {
+      m.watching = false;
+      mkRefresh();
+    }
+  }
+  async function mkStart() {
+    const m = S.market = S.market || {};
+    if (m.run || m.starting) return;
+    if (!(await confirmDialog('Uruchomić skan rynku?',
+      'Serwer GitHuba przejrzy ogłoszenia OLX dla wszystkich aktywnych modeli z kalkulatora. Trwa to zwykle 10–20 minut. W tym czasie możesz normalnie korzystać z panelu albo go zamknąć — wyniki zapiszą się same.',
+      'Skanuj teraz'))) return;
+    m.starting = true;
+    m.startError = null;
+    m.failedUrl = null;
+    mkRefresh();
+    try {
+      let last = 0;
+      try {
+        const r = await gh(mkRunsPath());
+        ((r && r.workflow_runs) || []).forEach(x => { if (x.id > last) last = x.id; });
+      } catch (e) { if (e instanceof AuthError || e.status === 404) throw e; }
+      await gh(R() + '/actions/workflows/' + MARKET_WORKFLOW + '/dispatches', { method: 'POST', body: { ref: S.repo.branch, inputs: {} } });
+      const t0 = Date.now();
+      while (!m.run && Date.now() - t0 < 90000) {
+        await mkWait(3000);
+        try {
+          const r = await gh(mkRunsPath());
+          const run = ((r && r.workflow_runs) || []).find(x => x.id > last);
+          if (run) m.run = run;
+        } catch (e) { if (e instanceof AuthError) throw e; }
+      }
+      if (!m.run) m.run = { id: 0, status: 'queued' };
+    } catch (e) {
+      if (e instanceof AuthError) { m.starting = false; handleError(e); return; }
+      m.startError = e.status === 403
+        ? 'Token nie ma uprawnienia do uruchamiania skanu. Otwórz <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">swoje tokeny na GitHubie</a>, kliknij token panelu → <b>Edit</b> i w Permissions dodaj <b>Actions: Read and write</b>.'
+        : e.status === 404 ? 'W repozytorium nie ma jeszcze mechanizmu skanu. Opublikuj najnowszą wersję strony.'
+          : esc(e.message || String(e));
+    }
+    m.starting = false;
+    mkRefresh();
+    if (m.run) {
+      if (!m.run.id) {
+        // GitHub nie pokazał jeszcze nowego uruchomienia — sprawdzimy przy następnym otwarciu
+        m.run = null;
+        toast('Skan został zlecony. Wyniki pojawią się tu za kilkanaście minut.', 5000);
+        mkRefresh();
+      } else {
+        mkWatch();
+      }
+    }
+  }
+  function mkLoadTable() {
+    const d = S.market && S.market.data;
+    if (!d) return;
+    const rows = d.rows.map(r => ({
+      model: csvModelName(r.model), size: String(r.storage), key: normName(r.model) + '|' + r.storage, count: r.count,
+      median: r.median, p25: r.p25, p75: r.p75, avg: r.avg, min: r.min, max: r.max,
+      old: r.scannedAt && r.scannedAt !== d.updatedAt ? r.scannedAt : null
+    }));
+    const keep = S.csv && S.csv.market ? S.csv : null;
+    const parsed = { name: 'skan OLX', label: mkTime(d.updatedAt), rows, cols: CSV_COLS.map(c => c[0]).filter(k => rows.some(r => r[k] != null)), market: true };
+    parsed.opts = keep ? keep.opts : csvOpts(parsed.cols);
+    if (parsed.cols.indexOf(parsed.opts.col) < 0) parsed.opts.col = parsed.cols[0];
+    S.csv = parsed;
+    csvDefaultSel();
+  }
+
   /* ---------- Import cen z pliku CSV ---------- */
-  const CSV_COLS = [['median', 'Mediana'], ['avg', 'Średnia'], ['min', 'Minimum'], ['max', 'Maksimum']];
+  const CSV_COLS = [['median', 'Mediana'], ['p25', 'Kwartyl dolny (25%)'], ['p75', 'Kwartyl górny (75%)'],
+    ['avg', 'Średnia'], ['min', 'Minimum'], ['max', 'Maksimum']];
   const normName = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const plain = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').trim();
 
@@ -1626,6 +1831,7 @@
       if (!m) flags.push(['new', 'nowy model']);
       else if (!has) flags.push(['new', 'nowa pamięć']);
       if (val != null && r.count != null && r.count < (Number(o.min) || 0)) flags.push(['warn', r.count === 1 ? '1 ogłoszenie' : 'mało ogłoszeń']);
+      if (r.old) flags.push(['warn', 'skan z ' + fmtDate(r.old)]);
       return { r, m, has, val, cur, price, flags, ok: val != null, canApply: val != null && (has || o.add) };
     });
     // Podejrzane: cena niższa niż za mniejszą pamięć tego samego modelu
@@ -1675,18 +1881,21 @@
         '<td>' + fmtDiff(x) + '</td></tr>').join('') +
       '</tbody></table></div>' +
       '<div class="add-row"><button type="button" class="btn" data-csv="apply"' + (selCount ? '' : ' disabled') + '>' + icon('check') + 'Wstaw zaznaczone ceny (' + selCount + ')</button>' +
-        '<button type="button" class="btn btn-ghost" data-csv="close">Zamknij plik</button></div>' +
+        '<button type="button" class="btn btn-ghost" data-csv="close">' + (S.csv.market ? 'Zamknij tabelę' : 'Zamknij plik') + '</button></div>' +
       '<p class="help" style="margin-top:10px">Wstawione ceny zobaczysz od razu na liście modeli. Na stronę trafią po kliknięciu „Zapisz i opublikuj”, a do tego czasu możesz je cofnąć przyciskiem „Odrzuć”.</p>';
   }
   function csvPanelHtml() {
     const c = S.csv;
-    let h = '<label class="dropzone" id="csvDrop" style="padding:18px">' + icon('upload') +
-      '<b>' + (c ? 'Wczytaj inny plik' : 'Wybierz plik CSV') + '</b>' +
-      '<span>' + (c ? esc(c.name) + ' · ' + c.rows.length + ' wierszy' : 'Potrzebne kolumny: Model, Pamięć i cena (Mediana, Średnia, Min lub Max). Opcjonalnie: Liczba ogłoszeń.') + '</span>' +
+    const file = c && !c.market;
+    let h = '<div id="mkCard">' + mkCardHtml() + '</div>' +
+      '<label class="dropzone dz-sm" id="csvDrop">' + icon('upload') +
+      '<b>' + (file ? 'Wczytaj inny plik CSV' : 'Albo wczytaj plik CSV') + '</b>' +
+      '<span>' + (file ? esc(c.name) + ' · ' + c.rows.length + ' wierszy' : 'Np. eksport z wtyczki. Potrzebne kolumny: Model, Pamięć i cena (Mediana, Średnia, Min lub Max). Opcjonalnie: Liczba ogłoszeń.') + '</span>' +
       '<input type="file" accept=".csv,text/csv,text/plain" hidden id="csvFile"></label>';
     if (!c) return h;
     const o = c.opts;
-    h += '<div class="csv-opts">' +
+    h += '<div class="csv-src">' + icon(c.market ? 'search' : 'upload') + '<span>Ceny ' + (c.market ? 'ze skanu OLX z ' : 'z pliku ') + '<b>' + esc(c.market ? c.label : c.name) + '</b> · ' + c.rows.length + ' wariantów</span></div>' +
+      '<div class="csv-opts">' +
       '<div class="field"><label for="csvCol">Bierz cenę z kolumny</label><select class="select" id="csvCol">' +
         c.cols.map(k => '<option value="' + k + '"' + (o.col === k ? ' selected' : '') + '>' + (CSV_COLS.find(x => x[0] === k) || [])[1] + '</option>').join('') + '</select></div>' +
       '<div class="field"><label for="csvPct">Procent tej ceny</label><div class="input-group"><input class="input" id="csvPct" type="number" min="1" max="200" step="1" value="' + esc(o.pct) + '"><span class="suffix">%</span></div></div>' +
@@ -1724,7 +1933,10 @@
     rerender();
     updateSavebar();
     const left = alignPrices().length;
-    toast('Wstawiono ' + changed + ' cen' + (newModels ? ', nowe modele: ' + newModels : '') + (newSizes ? ', nowe pamięci: ' + newSizes : '') +
+    // rerender() przywraca poprzedni stan paneli, więc „Wyrównaj ceny” otwieramy dopiero tutaj
+    const al = document.querySelector('#view details[data-key="align"]');
+    if (al && left) al.open = true;
+    toast('Wstawiono ' + cen(changed) + (newModels ? ', nowe modele: ' + newModels : '') + (newSizes ? ', nowe pamięci: ' + newSizes : '') +
       (left ? '. Sprawdź jeszcze „Wyrównaj ceny”: ' + left + ' do poprawy.' : '. Sprawdź i kliknij „Zapisz i opublikuj”.'), 5500);
   }
   function bindCsv() {
@@ -1762,6 +1974,12 @@
       refreshAll();
     });
     box.addEventListener('click', async e => {
+      const mk = e.target.closest('[data-mk]');
+      if (mk) {
+        if (mk.dataset.mk === 'load') { mkLoadTable(); refreshAll(); }
+        if (mk.dataset.mk === 'scan') mkStart();
+        return;
+      }
       const b = e.target.closest('[data-csv]');
       if (!b || !S.csv) return;
       const act = b.dataset.csv;
@@ -1771,7 +1989,7 @@
       if (act === 'close') { S.csv = null; refreshAll(); return; }
       if (act === 'apply') {
         const n = csvCompute().filter(x => x.canApply && S.csv.sel.has(x.r.key)).length;
-        if (!(await confirmDialog('Wstawić ceny?', 'Zmienisz ' + n + ' cen w kalkulatorze. Na stronę trafią dopiero po kliknięciu „Zapisz i opublikuj”.', 'Wstaw ceny'))) return;
+        if (!(await confirmDialog('Wstawić ceny?', 'Zmienisz ' + cen(n) + ' w kalkulatorze. Na stronę trafią dopiero po kliknięciu „Zapisz i opublikuj”.', 'Wstaw ceny'))) return;
         csvApply();
         return;
       }
@@ -1908,7 +2126,7 @@
         rerender();
         updateSavebar();
         const left = alignPrices().length;
-        toast('Poprawiono ' + sel.length + ' cen' + (left ? '. Zostało do sprawdzenia: ' + left : '') + '. Kliknij „Zapisz i opublikuj”.', 4500);
+        toast('Poprawiono ' + cen(sel.length) + (left ? '. Zostało do sprawdzenia: ' + left : '') + '. Kliknij „Zapisz i opublikuj”.', 4500);
         return;
       }
       refresh();
@@ -1921,10 +2139,10 @@
     return '<div class="panel" style="padding:18px 20px">' +
         '<p class="help" style="margin:0">Ceny bazowe dla telefonu w stanie „Dobry” z baterią bez potrąceń. Puste pole = „wycena indywidualna”. Przełącznik po lewej ukrywa model w kalkulatorze.</p>' +
       '</div>' +
-      '<details class="panel" data-key="csv"' + (S.csv ? ' open' : '') + '><summary><span class="icon-box">' + icon('upload') + '</span><span>Wczytaj ceny z pliku CSV' +
-        '<small>Np. statystyki ogłoszeń z OLX: model, pamięć, mediana</small></span></summary><div class="pbody" id="csvBox">' + csvPanelHtml() + '</div></details>' +
+      '<details class="panel" data-key="csv"' + (S.csv ? ' open' : '') + '><summary><span class="icon-box">' + icon('search') + '</span><span>Ceny z rynku (skan OLX albo plik CSV)' +
+        '<small id="mkSum">' + esc(mkSummary()) + '</small></span></summary><div class="pbody" id="csvBox">' + csvPanelHtml() + '</div></details>' +
       '<details class="panel" data-key="align"' + (S.alignOpen ? ' open' : '') + '><summary><span class="icon-box">' + icon('checkCircle') + '</span><span>Sprawdź i wyrównaj ceny' +
-        '<small>' + (function () { const n = alignPrices().length; return n ? 'Do poprawy: ' + n + ' cen' : 'Wszystkie ceny się zgadzają'; })() + '</small></span></summary>' +
+        '<small>' + (function () { const n = alignPrices().length; return n ? 'Do poprawy: ' + cen(n, true) : 'Wszystkie ceny się zgadzają'; })() + '</small></span></summary>' +
         '<div class="pbody" id="alignBox">' + alignPanelHtml() + '</div></details>' +
       '<details class="panel" data-key="bulk"><summary><span class="icon-box">' + icon('sliders') + '</span><span>Zmień ceny hurtowo<small>Np. podnieś wszystkie ceny o 5% albo obniż modele Apple o 100 zł</small></span></summary><div class="pbody">' +
         '<div class="bulk">' +
@@ -1947,6 +2165,7 @@
     const C = S.data.calculator;
     bindCsv();
     bindAlign();
+    loadMarket();
     $('#cq').addEventListener('input', e => { S.cq = e.target.value; $('#modelList').innerHTML = modelListHtml(); });
     $('#modelList').addEventListener('change', e => {
       const sel = e.target.closest('select[data-ma="addsize"]');
@@ -1978,7 +2197,7 @@
       }));
       rerender();
       updateSavebar();
-      toast('Zmieniono ' + n + ' cen. Sprawdź i kliknij „Zapisz i opublikuj”.', 3500);
+      toast('Zmieniono ' + cen(n) + '. Sprawdź i kliknij „Zapisz i opublikuj”.', 3500);
     });
   }
 
