@@ -22,7 +22,7 @@ W panelu można:
 
 - dodawać, edytować i usuwać ogłoszenia (zdjęcia, cena, link do OLX/Allegro, status: dostępne / zarezerwowane / sprzedane / ukryte),
 - zmieniać ceny w kalkulatorze (też hurtowo o % lub zł), dodawać modele, warianty pamięci, pytania i opcje,
-- brać ceny z rynku: automatyczny skan OLX (co noc albo przyciskiem „Skanuj teraz”) albo plik CSV
+- brać ceny z rynku: automatyczny skan OLX (raz dziennie albo przyciskiem „Skanuj teraz”) albo plik CSV
   (np. statystyki OLX: Model, Pamięć, Mediana, Liczba), z podglądem zmian, ustawieniem procentu mediany
   i automatycznym pomijaniem podejrzanych cen; pod każdą ceną modelu widać medianę z OLX,
 - sprawdzić i wyrównać ceny (większa pamięć droższa, nowszy i lepszy model nie tańszy),
@@ -57,7 +57,7 @@ Niezapisane importy są automatycznie sprzątane po 3 dniach.
 
 ### Skan rynku OLX
 
-Workflow `.github/workflows/market-scan.yml` uruchamia się sam codziennie ok. 3:00 w nocy, a na żądanie
+Workflow `.github/workflows/market-scan.yml` uruchamia się sam raz dziennie (zaplanowany na noc, ale GitHub zwykle opóźnia go do ok. 10:00), a na żądanie
 przyciskiem „Skanuj teraz” (Kalkulator → Modele i ceny → Ceny z rynku). Skrypt `.github/scripts/market_scan.py`
 przegląda na OLX używane telefony każdego aktywnego modelu z kalkulatora (najnowsze ogłoszenia, ok. 50 na stronę),
 odrzuca oferty firm, telefony uszkodzone, zablokowane, części i ceny odstające, a z ofert jasno opisanych
@@ -70,7 +70,7 @@ też inne narzędzia, np. wtyczka do przeglądarki. Skan trwa zwykle 10–20 min
 sprawdzić, zostają jego ceny z poprzedniego skanu (z datą). Ręcznie, w zakładce Actions na GitHubie, można też
 uruchomić skan tylko wybranych modeli albo w trybie testowym.
 
-GitHub wyłącza zaplanowane workflow w repozytoriach bez aktywności przez 60 dni. Gdyby nocny skan przestał się
+GitHub wyłącza zaplanowane workflow w repozytoriach bez aktywności przez 60 dni. Gdyby codzienny skan przestał się
 robić, wystarczy kliknąć „Skanuj teraz” albo włączyć go ponownie w zakładce Actions.
 
 ### Edycja plików lokalnie

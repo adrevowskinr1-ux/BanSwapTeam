@@ -621,23 +621,26 @@
         {
           "id": "box",
           "label": "Oryginalne pudełko",
-          "value": 50,
-          "unit": "zl",
-          "default": true
+          "value": 3,
+          "unit": "pct",
+          "min": 10,
+          "max": 50
         },
         {
           "id": "cable",
           "label": "Kabel",
-          "value": 20,
-          "unit": "zl",
-          "default": true
+          "value": 1,
+          "unit": "pct",
+          "min": 10,
+          "max": 20
         },
         {
           "id": "invoice",
           "label": "Dowód zakupu",
-          "value": 50,
-          "unit": "zl",
-          "default": true
+          "value": 3,
+          "unit": "pct",
+          "min": 10,
+          "max": 50
         }
       ]
     }

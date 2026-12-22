@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Skan rynku używanych iPhone'ów na OLX: mediany cen do kalkulatora.
 
-Uruchamiane przez GitHub Actions (workflow "Skan rynku OLX") co noc albo przyciskiem w panelu:
+Uruchamiane przez GitHub Actions (workflow "Skan rynku OLX") raz dziennie albo przyciskiem w panelu:
 
     python3 market_scan.py [--models "iPhone 13,iPhone 15 Pro"] [--dry-run] [--max-minutes 25]
 

@@ -1565,7 +1565,7 @@
     const m = S.market;
     if (m && (m.run || m.starting)) return 'Skan OLX trwa…';
     if (m && m.data) return 'Ostatni skan OLX: ' + mkTime(m.data.updatedAt) + ' · ' + m.data.rows.length + ' wariantów';
-    return 'Mediany z ogłoszeń OLX — skan co noc albo na przycisk';
+    return 'Mediany z ogłoszeń OLX — skan raz dziennie albo na przycisk';
   }
   function mkHint(m, size) {
     const r = mkRow(m.name, size);
@@ -1597,7 +1597,7 @@
     } else if (m.error) {
       info = '<b>Nie udało się odczytać wyników skanu.</b><small>' + m.error + '</small>';
     } else if (!d) {
-      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 15 minut, potem robi się sam co noc.</small>';
+      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 15 minut, potem robi się sam raz dziennie.</small>';
     } else {
       const sm = d.summary || {};
       const failed = (sm.failed || []).map(f => f.model);
@@ -1610,7 +1610,7 @@
     return '<div class="mk-card"><div class="mk-info">' + info + '</div><div class="mk-actions">' +
       '<button type="button" class="btn btn-sm" data-mk="load"' + (d ? '' : ' disabled') + '>' + icon('coins') + 'Pokaż ceny ze skanu</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-mk="scan"' + (run || m.starting ? ' disabled' : '') + '>' + icon('refresh') + 'Skanuj teraz</button></div></div>' +
-      '<p class="help" style="margin:10px 0 14px">Skan robi się sam co noc (ok. 3:00). Bierze tylko używane telefony od osób prywatnych, jasno opisane jako sprawne — bez uszkodzonych, zablokowanych i części. ' +
+      '<p class="help" style="margin:10px 0 14px">Skan robi się sam raz dziennie, zwykle ok. 10:00 (GitHub może go opóźnić). Bierze tylko używane telefony od osób prywatnych, jasno opisane jako sprawne — bez uszkodzonych, zablokowanych i części. ' +
       'Pod każdą ceną na liście modeli widać medianę z OLX; na pomarańczowo, gdy płacisz tyle co rynek albo więcej.</p>';
   }
   function mkRefresh() {

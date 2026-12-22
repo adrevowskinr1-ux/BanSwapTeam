@@ -1,11 +1,11 @@
-# Skan rynku używanych iPhone'ów na OLX: co noc sam albo przyciskiem „Skanuj teraz” w panelu admina.
+# Skan rynku używanych iPhone'ów na OLX: raz dziennie sam albo przyciskiem „Skanuj teraz” w panelu admina.
 # Liczy mediany cen dla każdego aktywnego modelu z kalkulatora i zapisuje je w data/market.json
 # (same liczby — bez tytułów, opisów i danych sprzedających).
 name: Skan rynku OLX
 
 on:
   schedule:
-    - cron: '17 2 * * *'   # codziennie ok. 3:17 (zimą) / 4:17 (latem) czasu polskiego
+    - cron: '17 2 * * *'   # 2:17 UTC; GitHub często opóźnia start o kilka godzin (zwykle ok. 10:00 w Polsce)
   workflow_dispatch:
     inputs:
       models:
