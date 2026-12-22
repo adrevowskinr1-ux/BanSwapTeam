@@ -96,7 +96,7 @@
       "id": "iphone-12-mini",
       "brand": "Apple",
       "name": "iPhone 12 mini",
-      "active": true,
+      "active": false,
       "prices": {
         "64": 430,
         "128": 470,
@@ -140,7 +140,7 @@
       "id": "iphone-13-mini",
       "brand": "Apple",
       "name": "iPhone 13 mini",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 640,
         "256": 750,
@@ -321,7 +321,7 @@
       "id": "iphone-17",
       "brand": "Apple",
       "name": "iPhone 17",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 2720,
         "512": 2990
@@ -331,7 +331,7 @@
       "id": "iphone-17-e",
       "brand": "Apple",
       "name": "iPhone 17 e",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 1990
       }
@@ -340,7 +340,7 @@
       "id": "iphone-17-air",
       "brand": "Apple",
       "name": "iPhone 17 Air",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 2490
       }
@@ -349,7 +349,7 @@
       "id": "iphone-17-pro",
       "brand": "Apple",
       "name": "iPhone 17 Pro",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 3570,
         "512": 3870,
@@ -360,7 +360,7 @@
       "id": "iphone-17-pro-max",
       "brand": "Apple",
       "name": "iPhone 17 Pro Max",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 3680,
         "512": 4060,
