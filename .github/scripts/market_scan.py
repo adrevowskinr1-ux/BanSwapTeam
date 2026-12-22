@@ -53,7 +53,7 @@ ALLEGRO = 'https://allegrolokalnie.pl'
 ALLEGRO_BELOW = 10          # wariant z mniejszą liczbą ogłoszeń z OLX uzupełniamy z Allegro Lokalnie
 ALLEGRO_PAGES = 2           # strony wyników na wariant
 ALLEGRO_DETAILS = 12        # tyle ogłoszeń na wariant otwieramy najwyżej
-ALLEGRO_DELAY = (3.0, 5.0)  # Allegro Lokalnie szybciej ogranicza zapytania, więc wolniej niż OLX
+ALLEGRO_DELAY = (12.0, 18.0)  # przy zapytaniu co 4–5 s Allegro Lokalnie odmówiło po 17 (błąd 429)
 OWN_ANCHOR = 5              # od tylu ogłoszeń mediana danej pamięci sama wyznacza widełki cen
 A = re.ASCII
 
@@ -609,7 +609,7 @@ def main():
     ap.add_argument('--models', default='', help='tylko te modele (po przecinku), np. do testów')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--max-minutes', type=float, default=25, help='limit czasu na OLX')
-    ap.add_argument('--allegro-minutes', type=float, default=10, help='dodatkowy limit na Allegro Lokalnie (0 = pomiń)')
+    ap.add_argument('--allegro-minutes', type=float, default=15, help='dodatkowy limit na Allegro Lokalnie (0 = pomiń)')
     ap.add_argument('--calc', default=CALC_PATH, help='plik kalkulatora (domyślnie data/calculator.json)')
     ap.add_argument('--out', default=OUT_PATH, help='plik wyniku (domyślnie data/market.json)')
     args = ap.parse_args()
@@ -688,7 +688,10 @@ def main():
                 windows[key, s] = w = price_window(counts, medians, s)
                 if w:
                     rare.append((counts.get(s, 0), key, s, w, price_window(counts, medians, s, tight=True)))
-    for n, key, s, (lo, hi), tight in sorted(rare) if args.allegro_minutes > 0 else []:
+    # każdego dnia zaczynamy od innych wersji, żeby przy odmowie albo braku czasu nie odpadały wciąż te same
+    rare.sort()
+    first = datetime.now(timezone.utc).toordinal() * 7 % len(rare) if rare else 0
+    for n, key, s, (lo, hi), tight in rare[first:] + rare[:first] if args.allegro_minutes > 0 else []:
         name, sizes, prices, posted = scanned[key]
         need = ALLEGRO_BELOW - sum(lo <= p <= hi for p in prices.get(s, []))
         if time.time() > allegro.deadline:

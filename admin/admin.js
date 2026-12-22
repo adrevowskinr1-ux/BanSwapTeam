@@ -1607,12 +1607,12 @@
     if (run || m.starting) {
       const since = run && (run.run_started_at || run.created_at);
       info = '<b><span class="spinner sm"></span> Skan rynku trwa' + (since ? ' (od ' + esc(mkTime(since)) + ')' : '') + '…</b>' +
-        '<small>Zwykle 20–30 minut. Możesz zamknąć panel — wyniki zapiszą się same.' +
+        '<small>Zwykle 30–40 minut. Możesz zamknąć panel — wyniki zapiszą się same.' +
         (run && run.html_url ? ' <a href="' + esc(run.html_url) + '" target="_blank" rel="noopener">Podgląd na GitHubie</a>' : '') + '</small>';
     } else if (m.error) {
       info = '<b>Nie udało się odczytać wyników skanu.</b><small>' + m.error + '</small>';
     } else if (!d) {
-      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 25 minut, potem robi się sam raz dziennie.</small>';
+      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 35 minut, potem robi się sam raz dziennie.</small>';
     } else {
       const sm = d.summary || {};
       const failed = (sm.failed || []).map(f => f.model);
@@ -1699,7 +1699,7 @@
     const m = S.market = S.market || {};
     if (m.run || m.starting) return;
     if (!(await confirmDialog('Uruchomić skan rynku?',
-      'Serwer GitHuba przejrzy ogłoszenia OLX dla wszystkich aktywnych modeli z kalkulatora. Trwa to zwykle 20–30 minut. W tym czasie możesz normalnie korzystać z panelu albo go zamknąć — wyniki zapiszą się same.',
+      'Serwer GitHuba przejrzy ogłoszenia OLX dla wszystkich aktywnych modeli z kalkulatora. Trwa to zwykle 30–40 minut. W tym czasie możesz normalnie korzystać z panelu albo go zamknąć — wyniki zapiszą się same.',
       'Skanuj teraz'))) return;
     m.starting = true;
     m.startError = null;

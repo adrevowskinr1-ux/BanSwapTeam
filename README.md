@@ -73,7 +73,7 @@ stare, mocno zawyżone oferty. Jeśli Allegro Lokalnie odmówi, zostają same ce
 Wynik trafia do `data/market.json` — zapisywane są tylko liczby, bez tytułów, opisów i danych sprzedających.
 Ten sam plik jest dostępny publicznie pod adresem strony (`/data/market.json`), więc mogą z niego korzystać
 też inne narzędzia. Wtyczka *OLX iPhone Deal Analyzer* bierze z niego mediany, a z `data/calculator.json` ceny skupu
-(propozycja dla sprzedającego nigdy ich nie przekracza). Skan trwa zwykle 20–30 minut. Jeśli któregoś modelu nie uda się
+(propozycja dla sprzedającego nigdy ich nie przekracza). Skan trwa zwykle 30–40 minut. Jeśli któregoś modelu nie uda się
 sprawdzić, zostają jego ceny z poprzedniego skanu (z datą). Ręcznie, w zakładce Actions na GitHubie, można też
 uruchomić skan tylko wybranych modeli albo w trybie testowym.
 
