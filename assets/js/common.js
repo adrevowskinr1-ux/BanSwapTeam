@@ -218,7 +218,7 @@
       ? '<span class="tag ' + st.tag + '">' + st.label + '</span>'
       : it.featured ? '<span class="tag tag-featured">' + BS.icon('star', 'width="12" height="12"') + ' Polecane</span>'
       : isNew ? '<span class="tag tag-new">Nowość</span>' : '<span></span>';
-    return '<a class="listing-card reveal' + (it.status === 'sold' ? ' is-sold' : '') + '" href="ogloszenie.html?id=' + encodeURIComponent(it.id) + '">' +
+    return '<a class="listing-card reveal' + (it.status === 'sold' ? ' is-sold' : '') + '" href="ogloszenie?id=' + encodeURIComponent(it.id) + '">' +
       '<div class="listing-media">' +
         (img ? '<img src="' + BS.esc(img) + '" alt="' + BS.esc(it.title) + '" loading="lazy">' : '<div class="noimg">' + BS.icon('smartphone') + '</div>') +
         '<div class="listing-tags">' + leftTag + (it.platform && it.platform !== 'other' ? '<span class="tag ' + p.tag + '">' + p.label + '</span>' : '') + '</div>' +
@@ -240,12 +240,12 @@
 
   /* ---------- Nagłówek ---------- */
   const NAV = [
-    ['home', 'index.html', 'Start'],
-    ['calc', 'wycena.html', 'Wycena'],
-    ['listings', 'ogloszenia.html', 'Ogłoszenia'],
-    ['how', 'index.html#jak-to-dziala', 'Jak to działa'],
-    ['faq', 'index.html#faq', 'FAQ'],
-    ['contact', 'index.html#kontakt', 'Kontakt']
+    ['home', './', 'Start'],
+    ['calc', 'wycena', 'Wycena'],
+    ['listings', 'ogloszenia', 'Ogłoszenia'],
+    ['how', './#jak-to-dziala', 'Jak to działa'],
+    ['faq', './#faq', 'FAQ'],
+    ['contact', './#kontakt', 'Kontakt']
   ];
 
   function renderHeader() {
@@ -256,12 +256,12 @@
       '<a class="skip" href="#main">Przejdź do treści</a>' +
       '<div id="announce"></div>' +
       '<header class="site-header" id="siteHeader"><div class="container">' +
-        '<a class="brand" href="index.html"><img src="assets/img/logo.svg" alt="" data-logo><span data-brand>BanSwap Team</span></a>' +
+        '<a class="brand" href="./"><img src="assets/img/logo.svg" alt="" data-logo><span data-brand>BanSwap Team</span></a>' +
         '<nav class="nav" id="siteNav" aria-label="Menu główne">' +
           NAV.map(n => '<a href="' + n[1] + '"' + (n[0] === page ? ' class="active" aria-current="page"' : '') + '>' + n[2] + '</a>').join('') +
         '</nav>' +
         '<div class="header-actions">' +
-          '<a class="btn btn-sm" href="wycena.html">' + BS.icon('calculator') + 'Wyceń telefon</a>' +
+          '<a class="btn btn-sm" href="wycena">' + BS.icon('calculator') + 'Wyceń telefon</a>' +
           '<button class="burger" type="button" aria-label="Otwórz menu" aria-expanded="false" aria-controls="siteNav"><span></span></button>' +
         '</div>' +
       '</div></header>';
@@ -332,26 +332,26 @@
     const ext = ' target="_blank" rel="noopener"';
     f.outerHTML = '<footer class="site-footer" id="footer"><div class="container">' +
       '<div class="footer-grid">' +
-        '<div><a class="brand" href="index.html"><img src="' + BS.esc(BS.safeSrc(site.brand && site.brand.logo) || 'assets/img/logo.svg') + '" alt="">' + BS.esc(name) + '</a>' +
+        '<div><a class="brand" href="./"><img src="' + BS.esc(BS.safeSrc(site.brand && site.brand.logo) || 'assets/img/logo.svg') + '" alt="">' + BS.esc(name) + '</a>' +
           '<p style="margin-top:14px;max-width:320px">' + BS.esc((site.footer && site.footer.text) || '') + '</p></div>' +
         '<div><h4>Strona</h4><ul>' +
-          '<li><a href="index.html">Start</a></li><li><a href="wycena.html">Wycena telefonu</a></li>' +
-          '<li><a href="ogloszenia.html">Ogłoszenia</a></li><li><a href="index.html#faq">FAQ</a></li></ul></div>' +
+          '<li><a href="./">Start</a></li><li><a href="wycena">Wycena telefonu</a></li>' +
+          '<li><a href="ogloszenia">Ogłoszenia</a></li><li><a href="./#faq">FAQ</a></li></ul></div>' +
         '<div><h4>Kontakt</h4><ul>' +
           (contacts.length ? contacts.map(c => {
             const text = (c.label === 'WhatsApp' ? 'WhatsApp: ' : '') + c.value;
             return '<li>' + (c.href ? '<a href="' + BS.esc(c.href) + '"' + (c.href.startsWith('http') ? ext : '') + '>' + BS.esc(text) + '</a>' : BS.esc(text)) + '</li>';
           }).join('')
-            : '<li><a href="wycena.html">Wyślij zgłoszenie przez kalkulator</a></li>') +
+            : '<li><a href="wycena">Wyślij zgłoszenie przez kalkulator</a></li>') +
         '</ul></div>' +
         '<div><h4>Znajdziesz nas</h4><ul>' +
           social.map(s => '<li><a href="' + BS.esc(BS.safeUrl(s.url)) + '"' + ext + '>' + BS.esc(s.name) + '</a></li>').join('') +
           markets.map(x => '<li><a href="' + BS.esc(BS.safeUrl(x[1])) + '"' + ext + '>Nasze oferty: ' + x[0] + '</a></li>').join('') +
-          (!social.length && !markets.length ? '<li><a href="ogloszenia.html">Telefony na sprzedaż</a></li>' : '') +
+          (!social.length && !markets.length ? '<li><a href="ogloszenia">Telefony na sprzedaż</a></li>' : '') +
         '</ul></div>' +
       '</div>' +
       '<div class="footer-bottom"><span id="copy">© ' + new Date().getFullYear() + ' ' + BS.esc(name) + '</span>' +
-        '<span class="footer-legal"><a href="regulamin.html">Regulamin</a><a href="polityka-prywatnosci.html">Polityka prywatności</a></span>' +
+        '<span class="footer-legal"><a href="regulamin">Regulamin</a><a href="polityka-prywatnosci">Polityka prywatności</a></span>' +
         '<span>Wszystkie wyceny mają charakter orientacyjny.</span></div>' +
     '</div></footer>';
 

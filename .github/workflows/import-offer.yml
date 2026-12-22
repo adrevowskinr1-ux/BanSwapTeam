@@ -61,7 +61,8 @@ jobs:
             echo "Brak zmian do zapisania"
             exit 0
           fi
-          git commit --quiet -m "Import ogłoszenia $OFFER_ID"
+          # [CF-Pages-Skip]: tej zmiany nie widać na stronie, więc Cloudflare jej nie publikuje (limit 500 publikacji w miesiącu)
+          git commit --quiet -m "[CF-Pages-Skip] Import ogłoszenia $OFFER_ID"
           for i in 1 2 3 4 5; do
             if git pull --rebase --quiet origin "$GITHUB_REF_NAME" && git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
               exit 0

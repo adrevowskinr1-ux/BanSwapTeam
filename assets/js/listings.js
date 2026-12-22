@@ -38,7 +38,7 @@
       count.textContent = '';
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="icon-box">' + icon('smartphone') + '</div>' +
         '<h3>Nowe telefony już wkrótce</h3><p>Właśnie sprawdzamy kolejne urządzenia. Zajrzyj tu niedługo albo wyceń swój telefon.</p>' +
-        '<div class="hero-actions"><a class="btn" href="wycena.html">' + icon('calculator') + 'Wyceń swój telefon</a></div></div>';
+        '<div class="hero-actions"><a class="btn" href="wycena">' + icon('calculator') + 'Wyceń swój telefon</a></div></div>';
       return;
     }
     count.textContent = items.length === 1 ? '1 ogłoszenie' : items.length + ' ' + plural(items.length);
@@ -47,7 +47,7 @@
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="icon-box">' + icon('checkCircle') + '</div>' +
         '<h3>Wszystko sprzedane!</h3><p>Nowe telefony pojawią się wkrótce. Możesz zobaczyć, co ostatnio sprzedaliśmy.</p>' +
         '<div class="hero-actions"><button class="btn btn-ghost" type="button" id="seeSold">Pokaż sprzedane</button>' +
-        '<a class="btn" href="wycena.html">' + icon('calculator') + 'Wyceń swój telefon</a></div></div>';
+        '<a class="btn" href="wycena">' + icon('calculator') + 'Wyceń swój telefon</a></div></div>';
       const b = document.getElementById('seeSold');
       if (b) b.addEventListener('click', () => { $('#showSold').checked = true; state.showSold = true; render(); });
       return;

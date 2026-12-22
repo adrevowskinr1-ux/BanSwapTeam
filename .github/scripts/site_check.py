@@ -33,12 +33,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import import_offer  # noqa: E402
 
 DATA = ('site', 'calculator', 'listings', 'market', 'legal')
-PAGES = ('', 'wycena.html', 'ogloszenia.html', 'ogloszenie.html', 'regulamin.html', 'polityka-prywatnosci.html', 'admin/')
+PAGES = ('', 'wycena', 'ogloszenia', 'ogloszenie', 'regulamin', 'polityka-prywatnosci', 'admin/')
 HEALTH = os.path.join('data', 'health.json')
 SCAN_MAX_DAYS = 3        # po tylu dniach bez skanu zgłaszamy problem
-PUBLISH_MINUTES = 30     # tyle czasu ma GitHub Pages na opublikowanie zmian
+PUBLISH_MINUTES = 30     # tyle czasu ma hosting na opublikowanie zmian
 KEEPALIVE_DAYS = 30      # GitHub wyłącza zadania w repozytorium bez zmian przez 60 dni
-MAX_SITE_MB = 800        # limit GitHub Pages to 1 GB
+MAX_SITE_MB = 800        # GitHub zaleca repozytoria do 1 GB
+MAX_FILES = 18000        # darmowe Cloudflare Pages przyjmuje do 20 000 plików
 HOOK_RE = re.compile(r'^https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$')
 CHECK_UA = 'Mozilla/5.0 (compatible; site-check/1.0)'
 PAUSE = {'olx': (3, 6), 'allegro-lokalnie': (12, 18)}
@@ -177,8 +178,8 @@ def check_live(base, pages_age):
             except Exception:
                 pass
     if stale and pages_age > PUBLISH_MINUTES * 60:
-        problem('publish', 'bad', 'Strona nie pokazuje ostatnich zmian (%s). Publikacja na GitHubie stanęła: '
-                'zapisz w panelu dowolną zmianę, a gdy to nie pomoże, sprawdź zakładkę Actions.' % ', '.join(stale))
+        problem('publish', 'bad', 'Strona nie pokazuje ostatnich zmian (%s). Zapisz w panelu dowolną zmianę, a gdy to nie pomoże, '
+                'sprawdź publikacje na koncie Cloudflare (Workers & Pages → projekt strony → Deployments).' % ', '.join(stale))
     print('Strona: %d podstron, %d plików, dane: %s' % (len(PAGES), len(found), 'nieaktualne: ' + ', '.join(stale) if stale else 'aktualne'))
 
 
@@ -279,15 +280,17 @@ def check_listings(listings, deadline):
 
 
 def check_size():
-    total = 0
+    total = count = 0
     for folder, dirs, files in os.walk('.'):
         if '.git' in dirs:
             dirs.remove('.git')
         total += sum(os.path.getsize(os.path.join(folder, f)) for f in files)
+        count += len(files)
     mb = total / 1048576
-    print('Rozmiar strony: %.0f MB' % mb)
-    if mb > MAX_SITE_MB:
-        problem('size', 'warn', 'Strona zajmuje %.0f MB, a limit GitHuba to 1000 MB. Usuń stare, sprzedane ogłoszenia ze zdjęciami.' % mb)
+    print('Rozmiar strony: %.0f MB, plików: %d' % (mb, count))
+    if mb > MAX_SITE_MB or count > MAX_FILES:
+        problem('size', 'warn', 'Strona zajmuje %.0f MB i ma %d plików, a mieści się najwyżej ok. 1000 MB i 20 000 plików. '
+                'Usuń stare, sprzedane ogłoszenia ze zdjęciami.' % (mb, count))
 
 
 # ---------------------------------------------------------------- wynik

@@ -20,8 +20,8 @@
           (h.titleBottom ? '<br>' + esc(h.titleBottom) : '') + '</h1>' +
         '<p class="hero-text reveal d2">' + esc(h.text) + '</p>' +
         '<div class="hero-actions reveal d3">' +
-          '<a class="btn btn-lg" href="wycena.html">' + icon('calculator') + esc(h.primaryCta || 'Wyceń telefon') + '</a>' +
-          '<a class="btn btn-lg btn-ghost" href="ogloszenia.html">' + esc(h.secondaryCta || 'Ogłoszenia') + icon('arrowRight') + '</a>' +
+          '<a class="btn btn-lg" href="wycena">' + icon('calculator') + esc(h.primaryCta || 'Wyceń telefon') + '</a>' +
+          '<a class="btn btn-lg btn-ghost" href="ogloszenia">' + esc(h.secondaryCta || 'Ogłoszenia') + icon('arrowRight') + '</a>' +
         '</div>' +
         ((h.chips || []).length ? '<div class="hero-chips reveal d3">' + h.chips.map(c => '<span>' + icon('checkCircle') + esc(c) + '</span>').join('') + '</div>' : '') +
       '</div>' +
@@ -55,7 +55,7 @@
       '<div class="steps">' +
         block.items.map((s, i) => '<div class="step reveal d' + (i % 4) + '"><div class="step-num">' + (i + 1) + '</div><h3>' + esc(s.title) + '</h3><p>' + esc(s.text) + '</p></div>').join('') +
       '</div>' +
-      '<div class="hero-actions reveal" style="justify-content:center;margin-top:34px"><a class="btn btn-lg" href="wycena.html">' + icon('calculator') + 'Rozpocznij wycenę</a></div>' +
+      '<div class="hero-actions reveal" style="justify-content:center;margin-top:34px"><a class="btn btn-lg" href="wycena">' + icon('calculator') + 'Rozpocznij wycenę</a></div>' +
     '</div></section>';
   }
 
@@ -72,8 +72,8 @@
     if (!c || !c.title) return '';
     return '<section class="section-tight"><div class="container"><div class="cta-band reveal">' +
       '<h2>' + esc(c.title) + '</h2>' + (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
-      '<div class="hero-actions"><a class="btn btn-lg" href="wycena.html">' + icon('calculator') + esc(c.button || 'Wyceń telefon') + '</a>' +
-      '<a class="btn btn-lg btn-ghost" href="ogloszenia.html">Telefony na sprzedaż</a></div>' +
+      '<div class="hero-actions"><a class="btn btn-lg" href="wycena">' + icon('calculator') + esc(c.button || 'Wyceń telefon') + '</a>' +
+      '<a class="btn btn-lg btn-ghost" href="ogloszenia">Telefony na sprzedaż</a></div>' +
     '</div></div></section>';
   }
 
@@ -92,7 +92,7 @@
     } else {
       body = '<div class="empty reveal"><div class="icon-box">' + icon('chat') + '</div><h3>Napisz do nas przez kalkulator</h3>' +
         '<p>Wyceń telefon i wyślij zgłoszenie, a odezwiemy się z ofertą.</p>' +
-        '<div class="hero-actions"><a class="btn" href="wycena.html">Przejdź do wyceny</a></div></div>';
+        '<div class="hero-actions"><a class="btn" href="wycena">Przejdź do wyceny</a></div></div>';
     }
     if (social.length) {
       body += '<div class="chips reveal" style="justify-content:center;margin-top:22px">' +
@@ -164,7 +164,7 @@
       const box = document.getElementById('latest');
       box.outerHTML = '<section class="section" id="oferty"><div class="container">' +
         '<div class="section-row">' + head('Na sprzedaż', ls.title || 'Telefony na sprzedaż', ls.subtitle, 'left') +
-        '<a class="btn btn-ghost reveal" href="ogloszenia.html">Zobacz wszystkie' + icon('arrowRight') + '</a></div>' +
+        '<a class="btn btn-ghost reveal" href="ogloszenia">Zobacz wszystkie' + icon('arrowRight') + '</a></div>' +
         '<div class="listing-grid">' + items.map(BS.listingCard).join('') + '</div>' +
       '</div></section>';
       BS.observe();

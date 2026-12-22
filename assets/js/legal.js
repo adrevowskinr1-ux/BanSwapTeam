@@ -14,8 +14,8 @@
   // Prosty zapis: nowa linia = akapit, „- ” = punkt listy, [tekst](adres) = link, {pole} = dane strony
   function render(text, vars) {
     const line = s => esc(s)
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[\w-]+\.html)\)/g, (m, t, u) =>
-        '<a href="' + u + '"' + (/^http/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + t + '</a>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[\w-]+(?:\.html)?)\)/g, (m, t, u) =>
+        '<a href="' + (/^http/.test(u) ? u : u.replace(/\.html$/, '')) + '"' + (/^http/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + t + '</a>')
       .replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
     let out = '', list = [];
     const flush = () => { if (list.length) { out += '<ul>' + list.map(x => '<li>' + x + '</li>').join('') + '</ul>'; list = []; } };
@@ -40,7 +40,7 @@
     const vars = {
       nazwa: esc(name), wlasciciel: owner, okres: months(L.retentionMonths), email: mail || 'podany w kontakcie',
       kontakt: [mail && 'e-mail ' + mail, c.phone && 'telefon <a href="tel:' + esc(BS.digits(c.phone)) + '">' + esc(c.phone) + '</a>'].filter(Boolean).join(', ') ||
-        'dane w sekcji <a href="index.html#kontakt">Kontakt</a>'
+        'dane w sekcji <a href="./#kontakt">Kontakt</a>'
     };
     const d = new Date(L.updated + 'T12:00:00');
     document.title = doc.title + ' | ' + name;

@@ -1,7 +1,7 @@
 /* ==========================================================================
    BanSwap Team – panel admina
-   Zmiany zapisywane są jako commity w repozytorium GitHub (GitHub Pages
-   publikuje je automatycznie). Token GitHub jest szyfrowany hasłem
+   Zmiany zapisywane są jako commity w repozytorium GitHub, a hosting
+   publikuje je automatycznie. Token GitHub jest szyfrowany hasłem
    (AES-GCM + PBKDF2) i przechowywany tylko na tym urządzeniu.
    ========================================================================== */
 (function () {
@@ -38,6 +38,8 @@
   const SESSION_KEY = 'bs_admin_session';
   const REPO_KEY = 'bs_admin_repo';
   const EXPIRY_KEY = 'bs_admin_token_exp';
+  // Poprzedni adres panelu: można z niego przenieść zapisane logowanie (admin/przenies.html)
+  const OLD_PANEL = (isLocal && localStorage.getItem('bs_dev_old')) || 'https://adrevowskinr1-ux.github.io/BanSwapTeam/admin/';
   const DOCS = { site: 'data/site.json', calculator: 'data/calculator.json', listings: 'data/listings.json', legal: 'data/legal.json' };
   const DOC_NAMES = { site: 'treść strony', calculator: 'kalkulator', legal: 'dokumenty' };
   const SIZES = ['16', '32', '64', '128', '256', '512', '1024', '2048'];
@@ -251,7 +253,9 @@
   }
 
   /* ---------- Status publikacji ---------- */
-  const deploy = { state: 'ok', text: 'Panel gotowy', timer: null };
+  // Panel stoi pod tym samym adresem co strona, więc zamiast pytać hosting o postęp
+  // porównuje dane widoczne na stronie z zapisanymi w repozytorium.
+  const deploy = { state: 'ok', text: 'Panel gotowy', timer: null, run: 0 };
   function setDeploy(state, text) {
     deploy.state = state;
     deploy.text = text;
@@ -261,38 +265,40 @@
       el.querySelector('span').textContent = text;
     }
   }
-  function watchDeploy(sha) {
+  // true = strona pokazuje zapisane dane, false = jeszcze stare, null = nie udało się sprawdzić
+  async function isLive() {
+    try {
+      const same = await Promise.all(Object.keys(DOCS).map(doc =>
+        BS.request('../' + DOCS[doc], { cache: 'no-store' }, 10000, res => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        }).then(live => JSON.stringify(live) === S.orig[doc])));
+      return same.every(Boolean);
+    } catch (e) { return null; }
+  }
+  function stopDeploy() {
     clearTimeout(deploy.timer);
+    return ++deploy.run;
+  }
+  function watchDeploy() {
+    const id = stopDeploy(), started = Date.now();
     setDeploy('busy', 'Publikuję zmiany na stronie…');
-    const started = Date.now();
     const tick = async () => {
-      try {
-        const b = await gh(R() + '/pages/builds/latest');
-        if (b && b.commit === sha && b.status === 'built') {
-          setDeploy('ok', 'Opublikowano ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }));
-          return;
-        }
-        if (b && b.commit === sha && b.status === 'errored') { setDeploy('fail', 'Błąd publikacji strony'); return; }
-      } catch (e) {
-        if (e instanceof AuthError) return;
-        if (e.status === 403 || e.status === 404) {
-          setDeploy('busy', 'Zapisano. Strona odświeży się w ok. 1 min');
-          deploy.timer = setTimeout(() => setDeploy('ok', 'Zmiany powinny być już widoczne'), 80000);
-          return;
-        }
-      }
-      if (Date.now() - started > 5 * 60 * 1000) { setDeploy('ok', 'Zapisano. Sprawdź stronę'); return; }
-      deploy.timer = setTimeout(tick, 5000);
+      const live = await isLive();
+      if (deploy.run !== id) return;
+      const min = (Date.now() - started) / 60000;
+      if (live) { setDeploy('ok', 'Opublikowano ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })); return; }
+      if (min > 30) { setDeploy('fail', 'Zapisano, ale strona nadal pokazuje starą wersję'); return; }
+      if (min > 5) setDeploy('busy', 'Zapisano. Publikacja trwa dłużej niż zwykle…');
+      deploy.timer = setTimeout(tick, min > 5 ? 20000 : 5000);
     };
-    deploy.timer = setTimeout(tick, 3000);
+    deploy.timer = setTimeout(tick, 4000);
   }
   async function checkDeploy() {
-    try {
-      const b = await gh(R() + '/pages/builds/latest');
-      if (b && (b.status === 'building' || b.status === 'queued')) watchDeploy(b.commit);
-      else if (b && b.status === 'errored') setDeploy('fail', 'Ostatnia publikacja nie powiodła się');
-      else setDeploy('ok', 'Strona jest aktualna');
-    } catch (e) { setDeploy('ok', 'Panel gotowy'); }
+    const id = stopDeploy(), live = await isLive();
+    if (deploy.run !== id) return;
+    if (live === false) watchDeploy();
+    else setDeploy('ok', live ? 'Strona jest aktualna' : 'Panel gotowy');
   }
 
   /* ---------- Okna dialogowe ---------- */
@@ -365,11 +371,11 @@
   async function runCommit(files, msg, expect, onOk) {
     busy(true);
     try {
-      const sha = await commitFiles(files, msg, expect);
-      if (onOk) onOk(sha);
+      await commitFiles(files, msg, expect);
+      if (onOk) onOk();
       busy(false);
       toast('Zapisano! Strona zaktualizuje się za chwilę.', 3200);
-      watchDeploy(sha);
+      watchDeploy();
       updateSavebar();
       return true;
     } catch (e) {
@@ -414,11 +420,42 @@
       '<div class="brand"><img src="../assets/img/logo.svg" alt="">BanSwap Team</div>' + inner + '</div></div>';
   }
 
-  function renderLogin(msg, forceSetup) {
+  // Przeglądarka trzyma zaszyfrowany token osobno dla każdego adresu. Po zmianie adresu strony stary panel
+  // oddaje go temu (admin/przenies.html), więc nie trzeba szukać tokenu, wystarczy dotychczasowe hasło.
+  const oldOrigin = new URL(OLD_PANEL).origin;
+  let moveWin = null;
+  async function offerMove() {
+    if (oldOrigin === location.origin) return;
+    try { if (!(await BS.request(OLD_PANEL + 'przenies', { method: 'HEAD', cache: 'no-store' }, 6000)).ok) return; } catch (e) { return; }
+    const box = document.getElementById('moveBox');
+    if (!box) return;
+    box.hidden = false;
+    box.querySelector('button').addEventListener('click', () => {
+      moveWin = window.open(OLD_PANEL + 'przenies', 'bs_przenies', 'width=460,height=360');
+      if (!moveWin) renderLogin('Przeglądarka zablokowała nowe okno. Zezwól na nie i kliknij jeszcze raz.', true);
+    });
+  }
+  window.addEventListener('message', e => {
+    if (!moveWin || e.source !== moveWin || e.origin !== oldOrigin || !e.data || e.data.type !== 'bs-login') return;
+    let v = null;
+    try { v = JSON.parse(e.data.vault); } catch (err) { /* brak zapisanego logowania */ }
+    const ok = v && v.salt && v.iv && v.ct && !getVault();
+    if (ok) {
+      localStorage.setItem(VAULT_KEY, JSON.stringify({ v: 1, salt: String(v.salt), iv: String(v.iv), ct: String(v.ct) }));
+      if (/^(never|\d{4}-\d\d-\d\d)$/.test(e.data.exp || '')) setExpiry(e.data.exp);
+      e.source.postMessage({ type: 'bs-login-ok' }, oldOrigin);  // stara strona usuwa swoją kopię i zamyka okno
+    } else moveWin.close();
+    moveWin = null;
+    if (ok) renderLogin('', false, 'Logowanie przeniesione. Wpisz to samo hasło co dotychczas.');
+    else renderLogin('W tej przeglądarce nie ma logowania ze starego adresu. Wklej token.', true);
+  });
+
+  function renderLogin(msg, forceSetup, info) {
     const vault = getVault();
     if (vault && !forceSetup) {
       loginShell(
         '<h1>Panel admina</h1><p>Wpisz hasło, żeby zarządzać stroną.</p>' +
+        (info ? '<div class="ok-box">' + esc(info) + '</div>' : '') +
         (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
         '<form id="loginForm"><div class="field"><label for="pw">Hasło</label>' +
         '<input class="input" type="password" id="pw" autocomplete="current-password" required></div>' +
@@ -447,13 +484,15 @@
     const repoName = S.repo.owner + '/' + S.repo.repo;
     loginShell(
       '<h1>' + (vault ? 'Nowy token' : 'Pierwsze logowanie') + '</h1>' +
-      '<p>Panel zapisuje zmiany prosto w repozytorium strony na GitHubie (<b>' + esc(repoName) + '</b>), a GitHub Pages od razu je publikuje. ' +
+      '<p>Panel zapisuje zmiany prosto w repozytorium strony na GitHubie (<b>' + esc(repoName) + '</b>), a strona sama się aktualizuje. ' +
       'Potrzebny jest do tego klucz dostępu (token). Wklejasz go tylko raz na tym urządzeniu: zostanie zaszyfrowany Twoim hasłem.</p>' +
+      (vault ? '' : '<div class="move-box" id="moveBox" hidden><p><b>Panel działał już w tej przeglądarce?</b> Strona zmieniła adres. Przenieś logowanie, a wystarczy dotychczasowe hasło.</p>' +
+        '<button class="btn btn-sm" type="button">Przenieś logowanie</button></div>') +
       '<ol class="login-steps">' +
         '<li>Otwórz <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nowy token (fine-grained)</a> i zaloguj się na swoje konto.</li>' +
         '<li>Nazwa: np. <code>Panel BanSwap</code>, ważność (Expiration): najdłuższa, czyli rok. Zapamiętaj datę, wpiszesz ją niżej.</li>' +
         '<li><b>Repository access</b>: <i>Only select repositories</i> → <code>' + esc(S.repo.repo) + '</code>.</li>' +
-        '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i> oraz <code>Actions</code> → <i>Read and write</i> (automatyczne pobieranie danych z OLX/Allegro). Opcjonalnie <code>Pages</code> → <i>Read-only</i>, żeby panel pokazywał postęp publikacji.</li>' +
+        '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i> oraz <code>Actions</code> → <i>Read and write</i> (automatyczne pobieranie danych z OLX/Allegro).</li>' +
         '<li>Kliknij <b>Generate token</b>, skopiuj go i wklej poniżej.</li>' +
       '</ol>' +
       (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
@@ -477,6 +516,7 @@
         (vault ? '<button class="linkish" type="button" id="backPw">Mam już hasło</button>' : '') + '</div>', true);
 
     if (vault) $('#backPw').addEventListener('click', () => renderLogin());
+    else offerMove();
     $('#tk').focus();
     $('#setupForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -511,7 +551,7 @@
     sessionStorage.removeItem(SESSION_KEY);
     S.token = null;
     S.guard = null;
-    clearTimeout(deploy.timer);
+    stopDeploy();
     renderLogin();
   }
 
@@ -1153,7 +1193,7 @@
       const list = await gh(R() + '/commits?per_page=8&sha=' + encodeURIComponent(S.repo.branch));
       if (!document.getElementById('commits')) return;
       ul.innerHTML = (list || []).map(c => {
-        const msg = String(c.commit.message || '').split('\n')[0];
+        const msg = String(c.commit.message || '').split('\n')[0].replace(/^\[CF-Pages-Skip\]\s*/, '');
         const date = c.commit.author && c.commit.author.date;
         return '<li><span>' + esc(msg) + '</span><small title="' + esc(date ? new Date(date).toLocaleString('pl-PL') : '') + '">' + esc(ago(date)) + '</small></li>';
       }).join('') || '<li class="muted">Brak zmian</li>';
@@ -1172,7 +1212,7 @@
     STATUSES.forEach(s => { counts[s[0]] = items.filter(i => i.status === s[0]).length; });
     view(
       top('Ogłoszenia', 'Telefony widoczne w zakładce „Ogłoszenia” na stronie. Kupujący przechodzą stąd do Twojej oferty na OLX lub Allegro.',
-        '<a class="btn btn-ghost" href="../ogloszenia.html" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' +
+        '<a class="btn btn-ghost" href="../ogloszenia" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' +
         '<a class="btn" href="#/ogloszenia/nowe">' + icon('plus') + 'Dodaj ogłoszenie</a>') +
       '<div class="toolbar"><input class="input" id="lq" type="search" placeholder="Szukaj ogłoszenia…" value="' + esc(S.lf.q) + '">' +
         '<div class="chips" id="lstat">' + [['all', 'Wszystkie']].concat(STATUSES).map(s =>
@@ -1226,7 +1266,7 @@
             STATUSES.map(s => '<option value="' + s[0] + '"' + (it.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select>' +
           '<button type="button" class="ib' + (it.featured ? ' on' : '') + '" data-act="feature" title="' + (it.featured ? 'Polecane (kliknij, żeby wyłączyć)' : 'Oznacz jako polecane') + '">' + icon('star') + '</button>' +
           '<a class="ib" href="#/ogloszenia/' + encodeURIComponent(it.id) + '" title="Edytuj">' + icon('edit') + '</a>' +
-          '<a class="ib" href="../ogloszenie.html?id=' + encodeURIComponent(it.id) + '" target="_blank" rel="noopener" title="Zobacz na stronie">' + icon('eye') + '</a>' +
+          '<a class="ib" href="../ogloszenie?id=' + encodeURIComponent(it.id) + '" target="_blank" rel="noopener" title="Zobacz na stronie">' + icon('eye') + '</a>' +
           (url ? '<a class="ib" href="' + esc(url) + '" target="_blank" rel="noopener" title="Otwórz ofertę w serwisie ' + esc(p.label) + '">' + icon('external') + '</a>' : '') +
           '<a class="ib" href="#/ogloszenia/' + encodeURIComponent(it.id) + '/kopia" title="Duplikuj">' + icon('copy') + '</a>' +
           '<button type="button" class="ib danger" data-act="delete" title="Usuń">' + icon('trash') + '</button>' +
@@ -1331,7 +1371,7 @@
 
     view(
       top(isNew ? 'Nowe ogłoszenie' : 'Edycja ogłoszenia', '<a class="linkish" href="#/ogloszenia">← Wróć do listy</a>',
-        !isNew ? '<a class="btn btn-ghost" href="../ogloszenie.html?id=' + encodeURIComponent(d.id) + '" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' : '') +
+        !isNew ? '<a class="btn btn-ghost" href="../ogloszenie?id=' + encodeURIComponent(d.id) + '" target="_blank" rel="noopener">' + icon('eye') + 'Zobacz na stronie</a>' : '') +
       '<div id="edErr"></div>' +
       '<form class="editor" id="edForm" novalidate>' +
         '<div>' +
@@ -1705,7 +1745,7 @@
     if (tab === 'bateria') body = calcBattery();
     if (tab === 'ustawienia') body = calcSettings();
     view(head + body, 'calculator');
-    $('#pvCalc').addEventListener('click', () => previewDoc('calculator', 'wycena.html'));
+    $('#pvCalc').addEventListener('click', () => previewDoc('calculator', 'wycena'));
     if (tab === 'modele') bindModels();
   }
 
@@ -2620,11 +2660,11 @@
           f.image('brand.logo', 'Logo', { cls: 'full', max: 512, help: 'Kwadratowe logo, najlepiej SVG lub PNG.' }) +
         '</div>') +
       '<div data-doc="legal">' +
-        legalEditor('terms', 'Regulamin', 'Zasady korzystania ze strony, link w stopce', 'regulamin.html') +
-        legalEditor('privacy', 'Polityka prywatności', 'Co się dzieje z danymi klientów, link w stopce i przy formularzu', 'polityka-prywatnosci.html') +
+        legalEditor('terms', 'Regulamin', 'Zasady korzystania ze strony, link w stopce', 'regulamin') +
+        legalEditor('privacy', 'Polityka prywatności', 'Co się dzieje z danymi klientów, link w stopce i przy formularzu', 'polityka-prywatnosci') +
       '</div>',
       'site');
-    $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+    $('#pvSite').addEventListener('click', () => previewDoc('site', ''));
     document.querySelectorAll('[data-legalpv]').forEach(b => b.addEventListener('click', () => previewDoc('legal', b.dataset.legalpv)));
   }
 
@@ -2641,7 +2681,7 @@
         '<button class="btn btn-ghost" type="button" id="pvSite">' + icon('eye') + 'Podgląd strony</button>') +
       '<div class="panel"><h2>Pasek z ogłoszeniem</h2><p class="help">Kolorowy pasek nad menu na każdej stronie, np. „Do niedzieli płacimy +200 zł za iPhone 15 Pro”.</p>' +
         f.toggle('announcement.enabled', 'Pokazuj pasek') +
-        '<div class="form-grid">' + f.text('announcement.text', 'Treść') + f.text('announcement.link', 'Link (opcjonalnie)', { ph: 'np. wycena.html albo https://…' }) + '</div></div>' +
+        '<div class="form-grid">' + f.text('announcement.text', 'Treść') + f.text('announcement.link', 'Link (opcjonalnie)', { ph: 'np. wycena albo https://…' }) + '</div></div>' +
       '<div class="panel"><h2>Dane kontaktowe</h2><p class="help">Puste pola nie pokazują się na stronie.</p><div class="form-grid">' +
         f.text('contact.phone', 'Telefon', { type: 'tel', ph: 'np. 500 600 700' }) +
         f.text('contact.email', 'E-mail', { type: 'email' }) +
@@ -2683,7 +2723,7 @@
           () => ({ name: 'YouTube', url: '' }), { add: 'Dodaj profil', sum: x => x.name + (x.url ? '' : ' (bez linku, ukryte)') }) +
       '</div>',
       'site');
-    $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+    $('#pvSite').addEventListener('click', () => previewDoc('site', ''));
 
     // Webhook Discorda: zapis w ukrytej formie + wiadomość testowa
     const hookIn = $('#dcHook'), hookMsg = $('#dcMsg');
@@ -2874,7 +2914,7 @@
 
   /* ---------- Start ---------- */
   if (!window.crypto || !crypto.subtle) {
-    loginShell('<h1>Panel niedostępny</h1><p>Panel działa tylko przez bezpieczne połączenie (https). Otwórz go pod adresem strony na GitHub Pages.</p>');
+    loginShell('<h1>Panel niedostępny</h1><p>Panel działa tylko przez bezpieczne połączenie (https). Otwórz go pod adresem zaczynającym się od https://.</p>');
     return;
   }
   const saved = sessionStorage.getItem(SESSION_KEY);

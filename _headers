@@ -1,0 +1,7 @@
+# Nagłówki dla Cloudflare Pages (inne hostingi pomijają ten plik)
+# Panel: bez osadzania na innych stronach, bez wyszukiwarek i bez obcych skryptów (dodatkowa ochrona tokenu).
+# Gdy panel ma się łączyć z nowym serwisem, trzeba dopisać go do connect-src.
+/admin/*
+  X-Frame-Options: DENY
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://discord.com https://discordapp.com https://ptb.discord.com https://canary.discord.com https://adrevowskinr1-ux.github.io; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'

@@ -1,0 +1,5 @@
+# Przekierowania dla Cloudflare Pages (inne hostingi pomijają ten plik)
+/kalkulator1 /wycena 301
+/kalkulator1.html /wycena 301
+/README.md / 302
+/.github/* / 302

@@ -10,10 +10,10 @@
     robots.name = 'robots';
     robots.content = 'noindex';
     document.head.appendChild(robots);
-    root.innerHTML = '<div class="breadcrumbs"><a href="index.html">Start</a> / <a href="ogloszenia.html">Ogłoszenia</a></div>' +
+    root.innerHTML = '<div class="breadcrumbs"><a href="./">Start</a> / <a href="ogloszenia">Ogłoszenia</a></div>' +
       '<div class="empty" style="margin-bottom:60px"><div class="icon-box">' + icon('search') + '</div>' +
       '<h1>Nie znaleźliśmy tego ogłoszenia</h1><p>Mogło zostać usunięte albo link jest niepełny. Zobacz pozostałe telefony.</p>' +
-      '<div class="hero-actions"><a class="btn" href="ogloszenia.html">Wszystkie ogłoszenia</a></div></div>';
+      '<div class="hero-actions"><a class="btn" href="ogloszenia">Wszystkie ogłoszenia</a></div></div>';
   }
 
   function fmtDate(s) {
@@ -50,7 +50,7 @@
     let cta;
     if (it.status === 'sold') {
       cta = '<button class="btn btn-lg btn-block" disabled>Telefon sprzedany</button>' +
-        '<a class="btn btn-lg btn-block btn-ghost" href="ogloszenia.html">Zobacz inne telefony</a>';
+        '<a class="btn btn-lg btn-block btn-ghost" href="ogloszenia">Zobacz inne telefony</a>';
     } else {
       cta = (url ? '<a class="btn btn-lg btn-block ' + p.btn + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(p.cta) + icon('external') + '</a>' : '') +
         (ask ? '<a class="btn btn-lg btn-block btn-ghost" href="' + esc(ask.href) + '"' + (ask.ext ? ' target="_blank" rel="noopener"' : '') + '>' + icon(ask.icon || 'chat') + esc(ask.label) + '</a>' : '');
@@ -59,7 +59,7 @@
     const features = (Array.isArray(it.features) ? it.features : String(it.features || '').split('\n')).map(s => String(s).trim()).filter(Boolean);
 
     root.innerHTML =
-      '<div class="breadcrumbs"><a href="index.html">Start</a> / <a href="ogloszenia.html">Ogłoszenia</a> / <span>' + esc(it.title) + '</span></div>' +
+      '<div class="breadcrumbs"><a href="./">Start</a> / <a href="ogloszenia">Ogłoszenia</a> / <span>' + esc(it.title) + '</span></div>' +
       '<div class="detail">' +
         '<div>' +
           '<div class="gallery-main" id="gMain">' +
@@ -94,7 +94,7 @@
         '</aside>' +
       '</div>' +
       (others.length ? '<section class="section-tight"><div class="section-row"><div class="section-head left"><h2 style="font-size:28px">Zobacz też</h2></div>' +
-        '<a class="btn btn-ghost" href="ogloszenia.html">Wszystkie ogłoszenia' + icon('arrowRight') + '</a></div>' +
+        '<a class="btn btn-ghost" href="ogloszenia">Wszystkie ogłoszenia' + icon('arrowRight') + '</a></div>' +
         '<div class="listing-grid">' + others.map(BS.listingCard).join('') + '</div></section>' : '<div style="height:60px"></div>');
 
     BS.observe(root);
