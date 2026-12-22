@@ -96,7 +96,7 @@
       "id": "iphone-12-mini",
       "brand": "Apple",
       "name": "iPhone 12 mini",
-      "active": false,
+      "active": true,
       "prices": {
         "64": 430,
         "128": 470,
@@ -140,7 +140,7 @@
       "id": "iphone-13-mini",
       "brand": "Apple",
       "name": "iPhone 13 mini",
-      "active": false,
+      "active": true,
       "prices": {
         "128": 640,
         "256": 750,
