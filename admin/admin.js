@@ -987,7 +987,7 @@
 
   /* ---------- Ogłoszenia: lista ---------- */
   function renderListings(args) {
-    if (args[0] === 'nowe') return renderEditor(null);
+    if (args[0] === 'nowe') return renderEditor(null, false, args[1]);
     if (args[0]) return renderEditor(args[0], args[1] === 'kopia');
     const items = S.data.listings.items;
     const counts = { all: items.length };
@@ -1109,7 +1109,8 @@
   }
 
   /* ---------- Ogłoszenia: edytor ---------- */
-  function renderEditor(id, isCopy) {
+  // prefill: link z wtyczki Deal Analyzer (#/ogloszenia/nowe/<adres ogłoszenia>)
+  function renderEditor(id, isCopy, prefill) {
     const existing = id ? S.data.listings.items.find(i => i.id === id) : null;
     if (id && !existing) {
       view(top('Nie znaleziono ogłoszenia') + '<a class="btn" href="#/ogloszenia">Wróć do listy</a>');
@@ -1133,6 +1134,8 @@
     const isNew = !existing || isCopy;
     if (isNew) { d.id = rid('l'); d.createdAt = now; }
     if (isCopy) { d.title = d.title + ' (kopia)'; d.url = ''; d.status = 'active'; }
+    const fromLink = !existing && prefill && BS.safeUrl(prefill) && BS.detectPlatform(prefill) !== 'other' ? prefill : '';
+    if (fromLink) d.url = fromLink;
     const E = {
       d, isNew, dirty: !!isCopy, saved: false, platformManual: !!existing,
       images: (d.images || []).map(p => ({ path: p, url: assetUrl(p) })),
@@ -1373,6 +1376,18 @@
       }
     }
     $('#impBtn').addEventListener('click', () => startImport(false));
+    if (fromLink) {
+      // Link zostaje w formularzu, ale nie w adresie: odświeżenie strony zaczyna od pustego ogłoszenia.
+      history.replaceState(null, '', '#/ogloszenia/nowe');
+      S.lastHash = location.hash;
+      const bare = u => String(u || '').split(/[?#]/)[0].replace(/\/$/, '');
+      const same = S.data.listings.items.find(i => bare(i.url) === bare(fromLink));
+      impMsg(same ? 'err' : 'ok', same
+        ? '<div>To ogłoszenie jest już na stronie: <a href="#/ogloszenia/' + encodeURIComponent(same.id) + '">' + esc(same.title) + '</a>.</div>'
+        : '<div>Link z wtyczki jest już wklejony. Kliknij <b>Pobierz dane</b>.</div>');
+      detect();
+      $('#impBtn').focus();
+    }
     $('#e_url').addEventListener('paste', () => setTimeout(() => {
       d.url = $('#e_url').value.trim();
       detect();
@@ -1563,8 +1578,8 @@
   }
   function mkSummary() {
     const m = S.market;
-    if (m && (m.run || m.starting)) return 'Skan OLX trwa…';
-    if (m && m.data) return 'Ostatni skan OLX: ' + mkTime(m.data.updatedAt) + ' · ' + m.data.rows.length + ' wariantów';
+    if (m && (m.run || m.starting)) return 'Skan rynku trwa…';
+    if (m && m.data) return 'Ostatni skan rynku: ' + mkTime(m.data.updatedAt) + ' · ' + m.data.rows.length + ' wariantów';
     return 'Mediany z ogłoszeń OLX — skan raz dziennie albo na przycisk';
   }
   function mkHint(m, size) {
@@ -1572,8 +1587,8 @@
     if (!r) return '';
     const raw = m.prices ? m.prices[size] : '';
     const high = raw !== '' && raw != null && Number(raw) >= r.median;
-    return '<span class="' + (high ? 'hi' : '') + '" title="Mediana z ' + r.count + ' ogłoszeń OLX (skan ' + esc(mkTime(r.scannedAt)) + ')' +
-      (high ? '. Twoja cena skupu jest równa albo wyższa niż typowa cena sprzedaży.' : '') + '">OLX ' + BS.num(r.median) + ' zł</span>';
+    return '<span class="' + (high ? 'hi' : '') + '" title="Mediana z ' + r.count + ' ogłoszeń' + (r.allegro ? ' (' + (r.count - r.allegro) + ' z OLX, ' + r.allegro + ' z Allegro Lokalnie)' : ' z OLX') + ' (skan ' + esc(mkTime(r.scannedAt)) + ')' +
+      (high ? '. Twoja cena skupu jest równa albo wyższa niż typowa cena sprzedaży.' : '') + '">Rynek ' + BS.num(r.median) + ' zł</span>';
   }
   function mkHints() {
     const C = S.data.calculator;
@@ -1592,17 +1607,18 @@
     if (run || m.starting) {
       const since = run && (run.run_started_at || run.created_at);
       info = '<b><span class="spinner sm"></span> Skan rynku trwa' + (since ? ' (od ' + esc(mkTime(since)) + ')' : '') + '…</b>' +
-        '<small>Zwykle 10–20 minut. Możesz zamknąć panel — wyniki zapiszą się same.' +
+        '<small>Zwykle 20–30 minut. Możesz zamknąć panel — wyniki zapiszą się same.' +
         (run && run.html_url ? ' <a href="' + esc(run.html_url) + '" target="_blank" rel="noopener">Podgląd na GitHubie</a>' : '') + '</small>';
     } else if (m.error) {
       info = '<b>Nie udało się odczytać wyników skanu.</b><small>' + m.error + '</small>';
     } else if (!d) {
-      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 15 minut, potem robi się sam raz dziennie.</small>';
+      info = '<b>Jeszcze nie było skanu.</b><small>Kliknij „Skanuj teraz”. Pierwszy skan trwa ok. 25 minut, potem robi się sam raz dziennie.</small>';
     } else {
       const sm = d.summary || {};
       const failed = (sm.failed || []).map(f => f.model);
       info = '<b>Ostatni skan: ' + esc(mkTime(d.updatedAt)) + ' <span class="muted-2">(' + esc(ago(d.updatedAt)) + ')</span></b>' +
         '<small>' + BS.num(sm.ads || 0) + ' ogłoszeń, w statystykach ' + BS.num(sm.accepted || 0) + ' sprawnych telefonów · ' + d.rows.length + ' wariantów' +
+        (sm.allegro && sm.allegro.accepted ? '<br>Rzadkie wersje uzupełnione z Allegro Lokalnie: ' + BS.num(sm.allegro.accepted) + ' ogłoszeń' : '') +
         (failed.length ? '<br><span class="warn-t">Nie sprawdzono: ' + esc(failed.join(', ')) + (sm.keptFromPrevious ? ' (zostały ceny z wcześniejszego skanu)' : '') + '.</span>' : '') + '</small>';
     }
     if (m.failedUrl && !run) info += '<small class="warn-t">Ostatnie uruchomienie skanu się nie udało. <a href="' + esc(m.failedUrl) + '" target="_blank" rel="noopener">Szczegóły</a></small>';
@@ -1611,7 +1627,7 @@
       '<button type="button" class="btn btn-sm" data-mk="load"' + (d ? '' : ' disabled') + '>' + icon('coins') + 'Pokaż ceny ze skanu</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-mk="scan"' + (run || m.starting ? ' disabled' : '') + '>' + icon('refresh') + 'Skanuj teraz</button></div></div>' +
       '<p class="help" style="margin:10px 0 14px">Skan robi się sam raz dziennie, zwykle ok. 10:00 (GitHub może go opóźnić). Bierze tylko używane telefony od osób prywatnych, jasno opisane jako sprawne — bez uszkodzonych, zablokowanych i części. ' +
-      'Pod każdą ceną na liście modeli widać medianę z OLX; na pomarańczowo, gdy płacisz tyle co rynek albo więcej.</p>';
+      'Rzadkie wersje (mniej niż 10 ogłoszeń na OLX) uzupełnia z Allegro Lokalnie. Pod każdą ceną na liście modeli widać medianę rynku; na pomarańczowo, gdy płacisz tyle co rynek albo więcej.</p>';
   }
   function mkRefresh() {
     const card = document.getElementById('mkCard');
@@ -1683,7 +1699,7 @@
     const m = S.market = S.market || {};
     if (m.run || m.starting) return;
     if (!(await confirmDialog('Uruchomić skan rynku?',
-      'Serwer GitHuba przejrzy ogłoszenia OLX dla wszystkich aktywnych modeli z kalkulatora. Trwa to zwykle 10–20 minut. W tym czasie możesz normalnie korzystać z panelu albo go zamknąć — wyniki zapiszą się same.',
+      'Serwer GitHuba przejrzy ogłoszenia OLX dla wszystkich aktywnych modeli z kalkulatora. Trwa to zwykle 20–30 minut. W tym czasie możesz normalnie korzystać z panelu albo go zamknąć — wyniki zapiszą się same.',
       'Skanuj teraz'))) return;
     m.starting = true;
     m.startError = null;
@@ -1735,7 +1751,7 @@
       old: r.scannedAt && r.scannedAt !== d.updatedAt ? r.scannedAt : null
     }));
     const keep = S.csv && S.csv.market ? S.csv : null;
-    const parsed = { name: 'skan OLX', label: mkTime(d.updatedAt), rows, cols: CSV_COLS.map(c => c[0]).filter(k => rows.some(r => r[k] != null)), market: true };
+    const parsed = { name: 'skan rynku', label: mkTime(d.updatedAt), rows, cols: CSV_COLS.map(c => c[0]).filter(k => rows.some(r => r[k] != null)), market: true };
     parsed.opts = keep ? keep.opts : csvOpts(parsed.cols);
     if (parsed.cols.indexOf(parsed.opts.col) < 0) parsed.opts.col = parsed.cols[0];
     S.csv = parsed;
@@ -1894,7 +1910,7 @@
       '<input type="file" accept=".csv,text/csv,text/plain" hidden id="csvFile"></label>';
     if (!c) return h;
     const o = c.opts;
-    h += '<div class="csv-src">' + icon(c.market ? 'search' : 'upload') + '<span>Ceny ' + (c.market ? 'ze skanu OLX z ' : 'z pliku ') + '<b>' + esc(c.market ? c.label : c.name) + '</b> · ' + c.rows.length + ' wariantów</span></div>' +
+    h += '<div class="csv-src">' + icon(c.market ? 'search' : 'upload') + '<span>Ceny ' + (c.market ? 'ze skanu rynku z ' : 'z pliku ') + '<b>' + esc(c.market ? c.label : c.name) + '</b> · ' + c.rows.length + ' wariantów</span></div>' +
       '<div class="csv-opts">' +
       '<div class="field"><label for="csvCol">Bierz cenę z kolumny</label><select class="select" id="csvCol">' +
         c.cols.map(k => '<option value="' + k + '"' + (o.col === k ? ' selected' : '') + '>' + (CSV_COLS.find(x => x[0] === k) || [])[1] + '</option>').join('') + '</select></div>' +

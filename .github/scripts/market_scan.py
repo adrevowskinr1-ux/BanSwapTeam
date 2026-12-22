@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Skan rynku używanych iPhone'ów na OLX: mediany cen do kalkulatora.
+"""Skan rynku używanych iPhone'ów na OLX i Allegro Lokalnie: mediany cen do kalkulatora.
 
 Uruchamiane przez GitHub Actions (workflow "Skan rynku OLX") raz dziennie albo przyciskiem w panelu:
 
@@ -9,6 +9,10 @@ Dla każdego aktywnego modelu z data/calculator.json pobiera strony wyników OLX
 odrzuca oferty firm, telefony uszkodzone, zablokowane i części (te same reguły co wtyczka
 OLX iPhone Market Analyzer 1.2.0) i liczy statystyki cen dla każdej pamięci.
 
+Rzadkie wersje (mniej niż ALLEGRO_BELOW ogłoszeń na OLX) uzupełnia ogłoszeniami prywatnymi z Allegro
+Lokalnie. Tam wiszą też stare, mocno zawyżone oferty bez daty, więc cena musi pasować do mediany OLX
+tej samej albo najbliższej pamięci (price_window). Gdy serwis odmówi, skan od razu kończy tę część.
+
 Wynik trafia do data/market.json. Zapisujemy wyłącznie liczby (mediana, kwartyle, liczba ogłoszeń):
 żadnych tytułów, opisów, linków ani danych sprzedających, bo repozytorium jest publiczne.
 Z --dry-run skrypt tylko wypisuje podsumowanie i niczego nie zapisuje.
@@ -17,6 +21,7 @@ import argparse
 import gzip
 import html
 import json
+import math
 import os
 import random
 import re
@@ -26,7 +31,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CALC_PATH = os.path.join(ROOT, 'data', 'calculator.json')
@@ -43,6 +48,13 @@ DELAY = (2.5, 4.5)   # przerwa między pobraniami (s) — spokojnie, jak człowi
 MIN_PRICE = 100      # cena poniżej to zwykle „zamiana”, żart albo pomyłka
 TRIM = (0.6, 1.6)    # ceny dalej niż ×0,6–×1,6 od wstępnej mediany odpadają jako odstające
 MIN_NEW_SIZE = 3     # pamięć, której nie ma w kalkulatorze, musi mieć co najmniej tyle ogłoszeń
+
+ALLEGRO = 'https://allegrolokalnie.pl'
+ALLEGRO_BELOW = 10          # wariant z mniejszą liczbą ogłoszeń z OLX uzupełniamy z Allegro Lokalnie
+ALLEGRO_PAGES = 2           # strony wyników na wariant
+ALLEGRO_DETAILS = 12        # tyle ogłoszeń na wariant otwieramy najwyżej
+ALLEGRO_DELAY = (3.0, 5.0)  # Allegro Lokalnie szybciej ogranicza zapytania, więc wolniej niż OLX
+OWN_ANCHOR = 5              # od tylu ogłoszeń mediana danej pamięci sama wyznacza widełki cen
 A = re.ASCII
 
 
@@ -259,20 +271,22 @@ def classify(title, description, storage):
     return 'UNKNOWN'
 
 
-# ---------------------------------------------------------------- OLX
-class Olx:
+# ---------------------------------------------------------------- pobieranie
+class Site:
+    name = ''
+    delay = DELAY
+    block_retries = 2  # ile razy spróbować jeszcze raz po odmowie (403 / 429)
+
     def __init__(self, deadline):
         self.deadline = deadline
         self.requests = 0
         self.errors = 0
         self.last = 0.0
-        self.model_values = {}   # 'iphone 16 pro' -> 'iphone-16pro'
-        self.memory_values = {}  # '256' -> '256gb'
 
     def fetch(self, url):
         last = None
         for attempt in range(3):
-            wait = random.uniform(*DELAY) - (time.time() - self.last)
+            wait = random.uniform(*self.delay) - (time.time() - self.last)
             if wait > 0:
                 time.sleep(wait)
             req = urllib.request.Request(url, headers={
@@ -293,6 +307,8 @@ class Olx:
                 last = e
                 self.last = time.time()
                 if e.code in (403, 429):
+                    if attempt >= self.block_retries:
+                        break
                     time.sleep(20 * (attempt + 1))
                 elif e.code == 404:
                     return ''
@@ -302,8 +318,18 @@ class Olx:
                 time.sleep(5 * (attempt + 1))
         self.errors += 1
         if isinstance(last, urllib.error.HTTPError) and last.code in (403, 429):
-            raise Blocked('OLX zablokował pobieranie (błąd %d)' % last.code)
+            raise Blocked('%s zablokował pobieranie (błąd %d)' % (self.name, last.code))
         raise RuntimeError('nie udało się pobrać strony (%s)' % last)
+
+
+# ---------------------------------------------------------------- OLX
+class Olx(Site):
+    name = 'OLX'
+
+    def __init__(self, deadline):
+        super().__init__(deadline)
+        self.model_values = {}   # 'iphone 16 pro' -> 'iphone-16pro'
+        self.memory_values = {}  # '256' -> '256gb'
 
     @staticmethod
     def state(page):
@@ -387,6 +413,120 @@ def read_ad(ad, want):
     return storage, float(price), None
 
 
+# ---------------------------------------------------------------- Allegro Lokalnie
+class Allegro(Site):
+    name = 'Allegro Lokalnie'
+    delay = ALLEGRO_DELAY
+    block_retries = 0  # po odmowie nie próbujemy dalej
+
+    def search(self, model, storage, page):
+        """Zwraca (lista ofert z danych strukturalnych strony, czy jest następna strona)."""
+        size = '%dtb' % (int(storage) // 1024) if int(storage) >= 1024 else '%sgb' % storage
+        query = '%s %s' % (re.sub(r'^(iphone \d+) e$', r'\1e', norm(model)), size)
+        # zrodlo=lokalnie: tylko ogłoszenia prywatne, bez sklepów z Allegro
+        url = '%s/oferty/q/%s?zrodlo=lokalnie%s' % (ALLEGRO, quote(query), '&page=%d' % page if page > 1 else '')
+        text = self.fetch(url)
+        items = []
+        for m in re.finditer(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', text, re.S):
+            try:
+                data = json.loads(m.group(1))
+            except ValueError:
+                continue
+            for block in data if isinstance(data, list) else [data]:
+                if not isinstance(block, dict) or block.get('@type') != 'ItemList':
+                    continue
+                for el in block.get('itemListElement') or []:
+                    it = el.get('item') or el
+                    link = str(it.get('url') or '').split('?')[0]
+                    if link.startswith('/'):
+                        link = ALLEGRO + link
+                    if link.startswith(ALLEGRO + '/oferta/'):
+                        items.append({'url': link, 'title': clean(html.unescape(it.get('name') or '')),
+                                      'price': to_price((it.get('offers') or {}).get('price')),
+                                      'condition': str(it.get('itemCondition') or '').split('/')[-1]})
+        if not items and '/oferta/' not in text and re.search(
+                r'captcha|nie jestes robotem|weryfikacj\w* bezpieczenstwa|access denied', norm(text[:200000])):
+            raise Blocked('Allegro Lokalnie poprosił o weryfikację')
+        p = re.search(r'\spagination="([^"]+)"', text)
+        try:
+            more = bool(json.loads(html.unescape(p.group(1))).get('has_next_page')) if p else False
+        except ValueError:
+            more = False
+        return items, more
+
+    def offer(self, url):
+        text = self.fetch(url)
+        params = {}
+        for k, v in re.findall(r'itemprop="name"[^>]*>([^<]+)</td>\s*<td[^>]*itemprop="value"[^>]*>([^<]+)</td>', text):
+            params.setdefault(norm(html.unescape(k)), clean(html.unescape(v)))
+        d = re.search(r'class="[^"]*mlc-offer__description[^"]*"[^>]*>(.*?)</div>', text, re.S)
+        return params, clean(html_text(d.group(1))) if d else ''
+
+
+def to_price(v):
+    try:
+        return float(str(v).replace(' ', '').replace(',', '.'))
+    except ValueError:
+        return None
+
+
+def allegro_prices(allegro, name, want, storage, need, window, posted, own):
+    """Do `need` cen sprawnych, używanych telefonów danego wariantu, mieszczących się w widełkach.
+
+    Ten sam telefon bywa wystawiony w obu serwisach. Pomijamy ofertę z tym samym tytułem i ceną co na OLX,
+    a gdy wariant ma na OLX tylko kilka ogłoszeń — już przy samej identycznej cenie.
+    """
+    same_phone = set(own) if len(own) < OWN_ANCHOR else set()
+    lo, hi = window
+    out, seen, opened = [], set(), 0
+    for page in range(1, ALLEGRO_PAGES + 1):
+        items, more = allegro.search(name, storage, page)
+        for it in items:
+            if len(out) >= need or opened >= ALLEGRO_DETAILS or time.time() > allegro.deadline:
+                return out
+            title, price = it['title'], it['price']
+            if it['url'] in seen or it['condition'] != 'UsedCondition' or not price or not lo <= price <= hi:
+                continue
+            seen.add(it['url'])
+            tm, ts = unique_title_model(title), unique_storage(title)
+            if (tm and tm != want) or (ts and ts != storage) or (norm(title), price) in posted or price in same_phone:
+                continue
+            if classify(title, '', storage) in ('INVALID', 'BROKEN'):
+                continue
+            opened += 1
+            params, desc = allegro.offer(it['url'])
+            pm = model_key(re.sub(r'^apple\s+', '', norm(params.get('model telefonu') or '')))
+            ps = storage_value(params.get('wbudowana pamiec') or '')
+            cond = norm(params.get('stan') or '')
+            if (pm or tm) != want or (ps or ts) != storage or (pm and tm and pm != tm):
+                continue
+            if cond.startswith('nowy') or 'uszkodz' in cond:
+                continue
+            if classify(title, '%s. Stan %s' % (desc, cond) if cond else desc, storage) == 'WORKING':
+                out.append(price)
+        if not more or time.time() > allegro.deadline:
+            break
+    return out
+
+
+def price_window(counts, medians, storage, tight=False):
+    """Rozsądne widełki ceny dla rzadkiej pamięci albo None, gdy nie ma z czym porównać.
+    tight=True: węższe, dla Allegro Lokalnie, gdzie zawyżone oferty wiszą miesiącami.
+
+    Od OWN_ANCHOR ogłoszeń wystarczy własna mediana. Przy mniejszej liczbie punktem odniesienia jest
+    najbliższa pamięć tego samego modelu, która ma co najmniej ALLEGRO_BELOW ogłoszeń.
+    """
+    if counts.get(storage, 0) >= OWN_ANCHOR:
+        lo, hi = (0.7, 1.3) if tight else TRIM
+        return lo * medians[storage], hi * medians[storage]
+    near = sorted((abs(math.log2(int(s) / int(storage))), s) for s, n in counts.items() if n >= ALLEGRO_BELOW and s != storage)
+    if not near:
+        return None
+    ref = near[0][1]
+    lo, hi = (0.85, 1.4 if tight else 1.5) if int(storage) > int(ref) else (0.6, 1.0 if tight else 1.1)
+    return lo * medians[ref], hi * medians[ref]
+
+
 # ---------------------------------------------------------------- statystyki
 def quantile(sorted_vals, q):
     if not sorted_vals:
@@ -410,12 +550,16 @@ def stats(prices):
             'avg': r(sum(vals) / len(vals)), 'min': r(vals[0]), 'max': r(vals[-1])}
 
 
+def size_label(s):
+    return '%s GB' % s if int(s) < 1024 else '%d TB' % (int(s) // 1024)
+
+
 # ---------------------------------------------------------------- główna część
 def scan_model(olx, name, want, sizes):
     value = olx.model_values.get(want)
     if not value:
         raise RuntimeError('OLX nie ma takiego modelu w filtrze')
-    seen, prices, rejected = set(), {}, {}
+    seen, prices, rejected, posted = set(), {}, {}, set()
 
     def take(ads):
         new = 0
@@ -430,6 +574,7 @@ def scan_model(olx, name, want, sizes):
                 rejected[why] = rejected.get(why, 0) + 1
             else:
                 prices.setdefault(storage, []).append(price)
+                posted.add((norm(ad.get('title')), price))
         return new
 
     full = lambda s: len(prices.get(s, [])) >= TARGET
@@ -456,14 +601,15 @@ def scan_model(olx, name, want, sizes):
             pages += 1
             if not ads or not take(ads) or page >= total or full(s):
                 break
-    return seen, prices, rejected, pages
+    return seen, prices, rejected, pages, posted
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--models', default='', help='tylko te modele (po przecinku), np. do testów')
     ap.add_argument('--dry-run', action='store_true')
-    ap.add_argument('--max-minutes', type=float, default=25)
+    ap.add_argument('--max-minutes', type=float, default=25, help='limit czasu na OLX')
+    ap.add_argument('--allegro-minutes', type=float, default=10, help='dodatkowy limit na Allegro Lokalnie (0 = pomiń)')
     ap.add_argument('--calc', default=CALC_PATH, help='plik kalkulatora (domyślnie data/calculator.json)')
     ap.add_argument('--out', default=OUT_PATH, help='plik wyniku (domyślnie data/market.json)')
     args = ap.parse_args()
@@ -494,7 +640,7 @@ def main():
     olx = Olx(started + args.max_minutes * 60)
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
     rows, failed, ads_total, accepted, rejected_all = [], [], 0, 0, {}
-    scanned = set()
+    scanned = {}  # klucz modelu -> (nazwa, pamięci z kalkulatora, ceny z OLX, wystawione tytuły z cenami)
 
     # pierwsze pobranie uczy nazw filtrów OLX (np. „iPhone 16 Pro” -> iphone-16pro)
     try:
@@ -511,7 +657,7 @@ def main():
             failed.append((name, key, 'zabrakło czasu'))
             continue
         try:
-            seen, prices, rejected, pages = scan_model(olx, name, key, sizes)
+            seen, prices, rejected, pages, posted = scan_model(olx, name, key, sizes)
         except Blocked as e:
             failed.append((name, key, str(e)))
             print('%s: %s — przerywam skan' % (name, e))
@@ -522,23 +668,67 @@ def main():
             failed.append((name, key, str(e)))
             print('%s: błąd — %s' % (name, e))
             continue
-        scanned.add(key)
+        scanned[key] = (name, sizes, prices, posted)
         ads_total += len(seen)
         for k, v in rejected.items():
             rejected_all[k] = rejected_all.get(k, 0) + v
-        parts = []
-        for s in sorted(prices, key=int):
-            st = stats(prices[s])
+        print('%s: %d str., %d ogłoszeń, sprawnych: %s | odrzucone: %s' % (
+            name, pages, len(seen), ', '.join('%s: %d' % (size_label(s), len(prices[s])) for s in sorted(prices, key=int)) or 'brak',
+            ', '.join('%s %d' % kv for kv in sorted(rejected.items())) or '—'))
+
+    # rzadkie pamięci: najpierw odsiewamy ceny oderwane od reszty modelu, potem dobieramy z Allegro Lokalnie
+    allegro = Allegro(time.time() + args.allegro_minutes * 60)
+    al_started, al_note, al_variants, windows, extra, rare = time.time(), None, 0, {}, {}, []
+    for key, (name, sizes, prices, posted) in scanned.items():
+        st = {s: stats(p) for s, p in prices.items()}
+        counts = {s: x['count'] for s, x in st.items() if x}
+        medians = {s: x['median'] for s, x in st.items() if x}
+        for s in sizes:
+            if counts.get(s, 0) < ALLEGRO_BELOW:
+                windows[key, s] = w = price_window(counts, medians, s)
+                if w:
+                    rare.append((counts.get(s, 0), key, s, w, price_window(counts, medians, s, tight=True)))
+    for n, key, s, (lo, hi), tight in sorted(rare) if args.allegro_minutes > 0 else []:
+        name, sizes, prices, posted = scanned[key]
+        need = ALLEGRO_BELOW - sum(lo <= p <= hi for p in prices.get(s, []))
+        if time.time() > allegro.deadline:
+            al_note = 'zabrakło czasu'
+            break
+        try:
+            found = allegro_prices(allegro, name, key, s, need, tight, posted, prices.get(s, []))
+        except Blocked as e:
+            al_note = str(e)
+            print('%s — zostają same ceny z OLX' % e)
+            break
+        except Exception as e:
+            print('Allegro Lokalnie, %s %s: błąd — %s' % (name, size_label(s), e))
+            if allegro.errors >= 3:
+                al_note = 'Allegro Lokalnie nie odpowiada'
+                break
+            continue
+        al_variants += 1
+        extra[key, s] = found
+        print('Allegro Lokalnie, %s %s: OLX %d, dobrano %d (widełki %d–%d zł)' % (name, size_label(s), n, len(found), *tight))
+    al_seconds = int(time.time() - al_started)
+
+    al_accepted = 0
+    for key, (name, sizes, prices, posted) in scanned.items():
+        for s in sorted(set(prices) | {k[1] for k in extra if k[0] == key}, key=int):
+            own, added = prices.get(s, []), extra.get((key, s), [])
+            w = windows.get((key, s))
+            fit = [p for p in own if w[0] <= p <= w[1]] if w else own
+            st = stats(fit + added)
             # pamięć spoza kalkulatora (np. „iPhone 14 64 GB”) to zwykle pomyłka sprzedającego:
             # bierzemy ją dopiero, gdy potwierdza ją kilka ogłoszeń
             if not st or (s not in sizes and st['count'] < MIN_NEW_SIZE):
                 continue
+            st['trimmed'] += len(own) - len(fit)
+            from_allegro = sum(st['min'] <= round(p) <= st['max'] for p in added)
+            if from_allegro:
+                st['allegro'] = from_allegro
+                al_accepted += from_allegro
             accepted += st['count']
             rows.append(dict({'model': name, 'storage': s, 'scannedAt': now}, **st))
-            parts.append('%s GB: %d' % (s, st['count']) if int(s) < 1024 else '%d TB: %d' % (int(s) // 1024, st['count']))
-        print('%s: %d str., %d ogłoszeń, sprawnych: %s | odrzucone: %s' % (
-            name, pages, len(seen), ', '.join(parts) or 'brak',
-            ', '.join('%s %d' % kv for kv in sorted(rejected.items())) or '—'))
 
     # modele, których tym razem nie sprawdzono (błąd, brak czasu albo skan tylko wybranych modeli),
     # zachowują wyniki z poprzedniego skanu — każdy wiersz ma własną datę scannedAt
@@ -556,21 +746,24 @@ def main():
     secs = int(time.time() - started)
     out = {
         'updatedAt': now,
-        'source': 'OLX',
+        'source': 'OLX + Allegro Lokalnie' if al_accepted else 'OLX',
         'complete': not failed and not only,
         'rules': {
             'state': 'używane', 'business': 'bez ofert firm', 'working': 'tylko jasno opisane jako sprawne',
             'target': TARGET, 'trim': list(TRIM), 'minPrice': MIN_PRICE, 'minNewSize': MIN_NEW_SIZE,
+            'allegroBelow': ALLEGRO_BELOW,
         },
         'summary': {
             'models': len(models) - len(failed), 'ads': ads_total, 'accepted': accepted,
             'rejected': dict(sorted(rejected_all.items())), 'requests': olx.requests, 'seconds': secs,
             'failed': [{'model': n, 'reason': why} for n, _, why in failed], 'keptFromPrevious': kept,
+            'allegro': {'variants': al_variants, 'accepted': al_accepted, 'requests': allegro.requests,
+                        'seconds': al_seconds, 'note': al_note},
         },
         'rows': rows,
     }
-    print('Razem: %d ogłoszeń, %d sprawnych w statystykach, %d pobrań, %d s%s' % (
-        ads_total, accepted, olx.requests, secs, (', nie sprawdzono: %d' % len(failed)) if failed else ''))
+    print('Razem: %d ogłoszeń z OLX, %d sprawnych w statystykach (w tym %d z Allegro Lokalnie), %d + %d pobrań, %d s%s' % (
+        ads_total, accepted, al_accepted, olx.requests, allegro.requests, secs, (', nie sprawdzono: %d' % len(failed)) if failed else ''))
     if not any(r.get('scannedAt') == now for r in rows):
         print('BŁĄD: nie zebrano żadnych cen. Poprzednie wyniki zostają bez zmian.')
         return 1

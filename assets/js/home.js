@@ -11,7 +11,7 @@
   }
 
   function hero(h) {
-    const img = BS.safeSrc(h.image) || 'iphone-hero.png';
+    const img = BS.safeSrc(h.image) || 'assets/img/iphone-hero.webp';
     const cards = (h.cards || []).slice(0, 2);
     return '<section class="hero"><div class="container">' +
       '<div class="hero-copy">' +

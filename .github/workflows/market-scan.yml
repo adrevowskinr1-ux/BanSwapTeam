@@ -1,4 +1,4 @@
-# Skan rynku używanych iPhone'ów na OLX: raz dziennie sam albo przyciskiem „Skanuj teraz” w panelu admina.
+# Skan rynku używanych iPhone'ów na OLX (rzadkie wersje także na Allegro Lokalnie): raz dziennie sam albo przyciskiem „Skanuj teraz” w panelu admina.
 # Liczy mediany cen dla każdego aktywnego modelu z kalkulatora i zapisuje je w data/market.json
 # (same liczby — bez tytułów, opisów i danych sprzedających).
 name: Skan rynku OLX
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Skanuj OLX
+      - name: Skanuj OLX i Allegro Lokalnie
         env:
           MODELS: ${{ inputs.models }}
           DRY_RUN: ${{ inputs.dry_run }}

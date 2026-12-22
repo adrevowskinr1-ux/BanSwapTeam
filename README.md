@@ -54,6 +54,8 @@ Panel uruchamia workflow `.github/workflows/import-offer.yml` (GitHub Actions), 
 miasto, opis i zdjęcia, zapisuje je w `imports/<id>.json` i `uploads/listings/<id>/`,
 a panel wypełnia nimi formularz. Wypełniane jest tylko to, co jest podane w ogłoszeniu.
 Niezapisane importy są automatycznie sprzątane po 3 dniach.
+Przycisk „Dodaj na moją stronę” we wtyczce *Deal Analyzer* otwiera `/admin/#/ogloszenia/nowe/<zakodowany link>`,
+czyli ten sam formularz z wklejonym już linkiem.
 
 ### Skan rynku OLX
 
@@ -64,9 +66,14 @@ odrzuca oferty firm, telefony uszkodzone, zablokowane, części i ceny odstając
 jako sprawne liczy medianę, kwartyle, średnią, minimum i maksimum dla każdej pamięci (do 30 ogłoszeń na wariant
 i więcej). Reguły rozpoznawania usterek są takie same jak we wtyczce *OLX iPhone Market Analyzer 1.2.0*.
 
+Wersje, które mają na OLX mniej niż 10 ogłoszeń (np. 512 GB i 1 TB), skrypt uzupełnia prywatnymi ogłoszeniami
+z Allegro Lokalnie. Cena musi przy tym pasować do mediany tej samej albo najbliższej pamięci, bo wiszą tam też
+stare, mocno zawyżone oferty. Jeśli Allegro Lokalnie odmówi, zostają same ceny z OLX.
+
 Wynik trafia do `data/market.json` — zapisywane są tylko liczby, bez tytułów, opisów i danych sprzedających.
 Ten sam plik jest dostępny publicznie pod adresem strony (`/data/market.json`), więc mogą z niego korzystać
-też inne narzędzia, np. wtyczka do przeglądarki. Skan trwa zwykle 10–20 minut. Jeśli któregoś modelu nie uda się
+też inne narzędzia. Wtyczka *OLX iPhone Deal Analyzer* bierze z niego mediany, a z `data/calculator.json` ceny skupu
+(propozycja dla sprzedającego nigdy ich nie przekracza). Skan trwa zwykle 20–30 minut. Jeśli któregoś modelu nie uda się
 sprawdzić, zostają jego ceny z poprzedniego skanu (z datą). Ręcznie, w zakładce Actions na GitHubie, można też
 uruchomić skan tylko wybranych modeli albo w trybie testowym.
 
