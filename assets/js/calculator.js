@@ -471,6 +471,12 @@
       if (t.dataset.note) state.groups[t.dataset.note].note = t.value.trim();
     });
 
+    // Dolny pasek na telefonie znika przy podsumowaniu, żeby nie zasłaniał formularza
+    const bar = $('#mobileBar');
+    if (bar && 'IntersectionObserver' in window) {
+      new IntersectionObserver(es => bar.classList.toggle('off', es[es.length - 1].isIntersecting), { rootMargin: '0px 0px -35% 0px' }).observe($('#summary'));
+    }
+
     $('#sellBtn').addEventListener('click', () => {
       if (isOther() && !state.otherName) { askOther(); return; }
       ref = 'BS-' + Math.floor(100000 + Math.random() * 900000);
