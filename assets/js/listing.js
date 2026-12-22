@@ -6,9 +6,13 @@
   const root = document.getElementById('detail');
 
   function notFound() {
+    const robots = document.createElement('meta');
+    robots.name = 'robots';
+    robots.content = 'noindex';
+    document.head.appendChild(robots);
     root.innerHTML = '<div class="breadcrumbs"><a href="index.html">Start</a> / <a href="ogloszenia.html">Ogłoszenia</a></div>' +
       '<div class="empty" style="margin-bottom:60px"><div class="icon-box">' + icon('search') + '</div>' +
-      '<h3>Nie znaleźliśmy tego ogłoszenia</h3><p>Mogło zostać usunięte albo link jest niepełny. Zobacz pozostałe telefony.</p>' +
+      '<h1>Nie znaleźliśmy tego ogłoszenia</h1><p>Mogło zostać usunięte albo link jest niepełny. Zobacz pozostałe telefony.</p>' +
       '<div class="hero-actions"><a class="btn" href="ogloszenia.html">Wszystkie ogłoszenia</a></div></div>';
   }
 
@@ -24,8 +28,8 @@
     const text = 'Dzień dobry, pytam o ogłoszenie: ' + it.title + ' (' + location.href + ')';
     if (c.whatsapp) return { href: BS.waLink(c.whatsapp, text), label: 'Zapytaj na WhatsApp', ext: true };
     if (BS.safeUrl(c.messenger)) return { href: BS.safeUrl(c.messenger), label: 'Zapytaj na Messengerze', ext: true };
-    if (c.phone) return { href: 'tel:' + BS.digits(c.phone), label: 'Zadzwoń: ' + c.phone };
-    if (c.email) return { href: 'mailto:' + c.email + '?subject=' + encodeURIComponent('Pytanie o: ' + it.title) + '&body=' + encodeURIComponent(text), label: 'Zapytaj e-mailem' };
+    if (c.phone) return { href: 'tel:' + BS.digits(c.phone), label: 'Zadzwoń: ' + c.phone, icon: 'phone' };
+    if (c.email) return { href: 'mailto:' + c.email + '?subject=' + encodeURIComponent('Pytanie o: ' + it.title) + '&body=' + encodeURIComponent(text), label: 'Zapytaj e-mailem', icon: 'mail' };
     return null;
   }
 
@@ -49,7 +53,7 @@
         '<a class="btn btn-lg btn-block btn-ghost" href="ogloszenia.html">Zobacz inne telefony</a>';
     } else {
       cta = (url ? '<a class="btn btn-lg btn-block ' + p.btn + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(p.cta) + icon('external') + '</a>' : '') +
-        (ask ? '<a class="btn btn-lg btn-block btn-ghost" href="' + esc(ask.href) + '"' + (ask.ext ? ' target="_blank" rel="noopener"' : '') + '>' + icon('chat') + esc(ask.label) + '</a>' : '');
+        (ask ? '<a class="btn btn-lg btn-block btn-ghost" href="' + esc(ask.href) + '"' + (ask.ext ? ' target="_blank" rel="noopener"' : '') + '>' + icon(ask.icon || 'chat') + esc(ask.label) + '</a>' : '');
     }
 
     const features = (Array.isArray(it.features) ? it.features : String(it.features || '').split('\n')).map(s => String(s).trim()).filter(Boolean);
@@ -104,6 +108,10 @@
     const desc = (it.description || it.title || '').replace(/\s+/g, ' ').slice(0, 155);
     const meta = document.querySelector('meta[name="description"]');
     if (meta && desc) meta.setAttribute('content', desc);
+    const canon = document.createElement('link');
+    canon.rel = 'canonical';
+    canon.href = location.origin + location.pathname + '?id=' + encodeURIComponent(it.id);
+    document.head.appendChild(canon);
     const ld = {
       '@context': 'https://schema.org', '@type': 'Product', name: it.title, description: desc || it.title,
       image: images.map(abs),

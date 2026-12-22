@@ -1,0 +1,109 @@
+{
+  "owner": {
+    "name": "",
+    "address": "",
+    "nip": ""
+  },
+  "retentionMonths": 12,
+  "updated": "2026-12-22",
+  "terms": {
+    "title": "Regulamin strony",
+    "intro": "Zasady korzystania ze strony {nazwa}, kalkulatora wyceny i formularza zgłoszenia.",
+    "sections": [
+      {
+        "h": "Kto prowadzi stronę",
+        "p": "Stronę prowadzi {wlasciciel}.\nKontakt: {kontakt}."
+      },
+      {
+        "h": "Co oferuje strona",
+        "p": "- informacje o skupie i sprzedaży telefonów,\n- kalkulator, który pokazuje orientacyjną cenę skupu,\n- formularz, którym możesz zgłosić chęć sprzedaży telefonu,\n- listę telefonów na sprzedaż z linkami do ofert w innych serwisach, np. OLX i Allegro Lokalnie.\nKorzystanie ze strony jest bezpłatne i nie wymaga zakładania konta."
+      },
+      {
+        "h": "Czego potrzebujesz",
+        "p": "Wystarczy urządzenie z dostępem do internetu i aktualna przeglądarka z włączoną obsługą JavaScript. Żebyśmy mogli odpowiedzieć na zgłoszenie, podaj działający numer telefonu albo adres e-mail."
+      },
+      {
+        "h": "Wycena z kalkulatora",
+        "p": "Cena z kalkulatora jest orientacyjna i dotyczy dnia, w którym ją sprawdzasz. Nie jest ofertą w rozumieniu Kodeksu cywilnego i nie zobowiązuje żadnej ze stron. Ostateczną cenę podajemy po obejrzeniu i sprawdzeniu telefonu."
+      },
+      {
+        "h": "Gdy sprzedajesz nam telefon",
+        "p": "Wysłanie zgłoszenia nie oznacza zawarcia umowy sprzedaży. Cenę, sposób przekazania telefonu i płatność ustalamy osobno, po kontakcie.\nPodawaj prawdziwe informacje o stanie telefonu. Możesz sprzedać tylko telefon, który należy do Ciebie albo którym masz prawo rozporządzać.\nPrzed przekazaniem telefonu skopiuj swoje dane, usuń je z urządzenia i wyloguj się z konta Apple ID (iCloud) albo Google."
+      },
+      {
+        "h": "Gdy kupujesz telefon",
+        "p": "Ogłoszenia na tej stronie mają charakter informacyjny i są zaproszeniem do zawarcia umowy. Zakup, płatność i dostawa odbywają się w serwisie, do którego prowadzi przycisk przy ogłoszeniu, na zasadach tego serwisu. Cena i dostępność mogą się zmienić, wiążące są dane z ogłoszenia w tym serwisie.\nNasza strona nie przyjmuje płatności."
+      },
+      {
+        "h": "Początek i koniec umowy o korzystanie ze strony",
+        "p": "Umowa o świadczenie usług drogą elektroniczną zaczyna się, gdy używasz kalkulatora albo wysyłasz zgłoszenie. Kończy się, gdy zamkniesz stronę albo gdy odpowiemy na zgłoszenie.\nMożesz zrezygnować w każdej chwili i bez podawania przyczyny: zamknij stronę, a wysłane zgłoszenie wycofaj wiadomością na adres {email}."
+      },
+      {
+        "h": "Czego nie wolno",
+        "p": "Nie wolno przesyłać treści bezprawnych, podawać danych innych osób bez ich zgody ani zakłócać działania strony, np. masowym wysyłaniem zgłoszeń."
+      },
+      {
+        "h": "Bezpieczeństwo",
+        "p": "Jak wszędzie w internecie, uważaj na osoby, które podszywają się pod innych. Kontaktuj się z nami przez dane podane na tej stronie i nie podawaj nikomu hasła do Apple ID lub Google ani kodów z SMS-ów."
+      },
+      {
+        "h": "Reklamacje",
+        "p": "Jeśli strona nie działa tak, jak powinna, napisz na adres {email}. Opisz problem i zostaw kontakt, a odpowiemy w ciągu 14 dni.\nRegulamin nie ogranicza praw, które przysługują konsumentom na podstawie przepisów. Konsument może też poprosić o bezpłatną pomoc miejskiego lub powiatowego rzecznika konsumentów."
+      },
+      {
+        "h": "Dane osobowe",
+        "p": "To, jakie dane zbieramy i co z nimi robimy, opisuje [polityka prywatności](polityka-prywatnosci.html)."
+      },
+      {
+        "h": "Zmiany regulaminu",
+        "p": "Regulamin możemy zmienić, gdy zmieni się działanie strony albo przepisy. Do zgłoszeń wysłanych wcześniej stosujemy wersję z dnia ich wysłania. Obowiązuje prawo polskie."
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Polityka prywatności",
+    "intro": "W skrócie: mamy tylko te dane, które sam nam podasz. Strona nie ma reklam, statystyk ani śledzących plików cookie.",
+    "sections": [
+      {
+        "h": "Kto odpowiada za Twoje dane",
+        "p": "Administratorem danych jest {wlasciciel}.\nW sprawach dotyczących danych skontaktuj się z nami: {kontakt}."
+      },
+      {
+        "h": "Jakie dane i po co",
+        "p": "- Zgłoszenie z kalkulatora: imię, telefon lub e-mail, wiadomość oraz informacje o telefonie, który chcesz sprzedać. Używamy ich, żeby odpowiedzieć i uzgodnić ewentualny zakup.\n- Rozmowa, SMS, e-mail lub komunikator: dane, które podasz, kontaktując się z nami.\n- Umowa: gdy kupimy od Ciebie telefon, dane potrzebne do umowy i rozliczenia.\nPodanie danych jest dobrowolne, ale bez telefonu lub e-maila nie będziemy mogli odpowiedzieć."
+      },
+      {
+        "h": "Na jakiej podstawie",
+        "p": "- art. 6 ust. 1 lit. b RODO: działania na Twoją prośbę przed zawarciem umowy oraz wykonanie umowy,\n- art. 6 ust. 1 lit. c RODO: obowiązki wynikające z przepisów, np. podatkowych, gdy dojdzie do zakupu,\n- art. 6 ust. 1 lit. f RODO: nasz uzasadniony interes, czyli ochrona strony przed spamem oraz obrona przed roszczeniami."
+      },
+      {
+        "h": "Kto jeszcze ma do nich dostęp",
+        "p": "Nie sprzedajemy danych. Trafiają tylko do firm, dzięki którym działa strona i kontakt:\n- Discord, bo zgłoszenia z formularza przychodzą na nasz kanał w tym serwisie ([polityka Discorda](https://discord.com/privacy)),\n- GitHub, bo na jego serwerach działa strona; GitHub zapisuje adresy IP odwiedzających ze względów bezpieczeństwa ([polityka GitHuba](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)),\n- dostawca naszej poczty e-mail i operator telefonu, gdy kontaktujesz się w ten sposób.\nTe firmy mogą przetwarzać dane także poza Europejskim Obszarem Gospodarczym, głównie w USA. Zabezpieczenia takiego przekazania, np. standardowe klauzule umowne, opisują w swoich politykach prywatności."
+      },
+      {
+        "h": "Jak długo",
+        "p": "Zgłoszenia przechowujemy nie dłużej niż {okres} od ostatniego kontaktu. Gdy dojdzie do zakupu, dane z umowy trzymamy tak długo, jak wymagają tego przepisy, np. podatkowe, albo do przedawnienia roszczeń."
+      },
+      {
+        "h": "Twoje prawa",
+        "p": "Możesz poprosić o dostęp do swoich danych i ich kopię, o poprawienie, usunięcie, ograniczenie przetwarzania lub przeniesienie danych, a także sprzeciwić się przetwarzaniu, które opiera się na naszym uzasadnionym interesie. Wystarczy wiadomość na adres {email}.\nMożesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych ([uodo.gov.pl](https://uodo.gov.pl/))."
+      },
+      {
+        "h": "Automatyczna wycena",
+        "p": "Kalkulator sam liczy orientacyjną cenę na podstawie zaznaczonych odpowiedzi. O zakupie i ostatecznej cenie decyduje człowiek, po obejrzeniu telefonu."
+      },
+      {
+        "h": "Cookies i pamięć przeglądarki",
+        "p": "Strona nie zapisuje plików cookie. W pamięci Twojej przeglądarki zostają tylko dwie techniczne informacje:\n- godzina wysłania ostatniego zgłoszenia, żeby nie wysłać go przypadkiem dwa razy,\n- to, że zamknięto pasek z ogłoszeniem (do zamknięcia karty).\nMożesz je usunąć w ustawieniach przeglądarki."
+      },
+      {
+        "h": "Linki do innych serwisów",
+        "p": "Przyciski zakupu i linki do profili prowadzą do innych serwisów, np. OLX i Allegro Lokalnie. Obowiązują tam ich własne zasady."
+      },
+      {
+        "h": "Zmiany",
+        "p": "Gdy zmieni się sposób działania strony, zaktualizujemy ten dokument."
+      }
+    ]
+  }
+}

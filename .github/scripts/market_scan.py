@@ -81,17 +81,19 @@ def html_text(s):
 
 
 # ---------------------------------------------------------------- model i pamięć
-MODEL_RE = re.compile(r'\biphone\s*(1[0-9])\s*(pro\s*max|pro|max|plus|mini|air|e)?\b', A)
+VARIANTS = r'pro\s*max|pro|max|plus|mini|air|ultra|fold|e'
+MODEL_RE = re.compile(r'\biphone\s*([12][0-9])\s*(%s)?\b' % VARIANTS, A)  # od iPhone 10 do 29
 
 
 def model_key(text):
     """'iPhone 16 Pro' / 'iphone-16pro' / 'iPhone 16 e' / 'iPhone Air' -> 'iphone 16 pro' itp."""
-    t = norm(text).replace('-', ' ')
-    if re.fullmatch(r'\s*iphone\s*air\s*', t):
+    t = re.sub(r'[^a-z0-9]+', ' ', norm(text)).strip()
+    if re.fullmatch(r'iphone\s*air', t):
         return 'iphone 17 air'
-    m = re.fullmatch(r'\s*iphone\s*(\d{1,2})\s*(pro\s*max|pro|max|plus|mini|air|e)?\s*', t, A)
+    m = re.fullmatch(r'iphone\s*(\d{1,2})\s*(%s)?' % VARIANTS, t, A)
     if not m:
-        return None
+        # nazwy bez numeru („iPhone SE 2022”, „iPhone Fold”) porównujemy dosłownie z listą modeli OLX
+        return t if re.fullmatch(r'iphone [a-z0-9 ]+', t, A) else None
     v = re.sub(r'\s+', ' ', m.group(2) or '')
     return ('iphone %s %s' % (m.group(1), v)).strip()
 
@@ -622,6 +624,8 @@ def main():
     models = []
     for m in calc.get('models') or []:
         k = model_key(m.get('name') or '')
+        if not k and m.get('active') is not False:
+            print('Pomijam „%s”: skan zna tylko iPhone\'y.' % (m.get('name') or 'model bez nazwy'))
         if not k or m.get('active') is False or (only and k not in only):
             continue
         sizes = sorted((s for s in (m.get('prices') or {}) if str(s).isdigit()), key=int)

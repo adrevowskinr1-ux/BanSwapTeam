@@ -37,8 +37,9 @@
   const VAULT_KEY = 'bs_admin_vault';
   const SESSION_KEY = 'bs_admin_session';
   const REPO_KEY = 'bs_admin_repo';
-  const DOCS = { site: 'data/site.json', calculator: 'data/calculator.json', listings: 'data/listings.json' };
-  const DOC_NAMES = { site: 'treść strony', calculator: 'kalkulator' };
+  const EXPIRY_KEY = 'bs_admin_token_exp';
+  const DOCS = { site: 'data/site.json', calculator: 'data/calculator.json', listings: 'data/listings.json', legal: 'data/legal.json' };
+  const DOC_NAMES = { site: 'treść strony', calculator: 'kalkulator', legal: 'dokumenty' };
   const SIZES = ['16', '32', '64', '128', '256', '512', '1024', '2048'];
   const CATEGORIES = ['iPhone', 'Android', 'Tablet', 'Smartwatch', 'Akcesoria', 'Inne'];
   const CONDITIONS = ['Nowy', 'Jak nowy', 'Bardzo dobry', 'Dobry', 'Średni', 'Uszkodzony'];
@@ -56,6 +57,8 @@
   const IMPORT_WORKFLOW = 'import-offer.yml';
   const MARKET_WORKFLOW = 'market-scan.yml';
   const MARKET_PATH = 'data/market.json';
+  const CHECK_WORKFLOW = 'site-check.yml';
+  const HEALTH_PATH = 'data/health.json';
   const PLATFORM_OPTS = [['olx', 'OLX'], ['allegro-lokalnie', 'Allegro Lokalnie'], ['allegro', 'Allegro'], ['other', 'Inna strona']];
 
   function detectRepo() {
@@ -197,9 +200,9 @@
     return data;
   }
 
-  async function readJSON(path) {
+  async function readJSON(path, ref) {
     try {
-      const d = await gh(R() + '/contents/' + encPath(path) + '?ref=' + encodeURIComponent(S.repo.branch));
+      const d = await gh(R() + '/contents/' + encPath(path) + '?ref=' + encodeURIComponent(ref || S.repo.branch));
       return { data: JSON.parse(td.decode(unb64(String(d.content).replace(/\s/g, '')))), sha: d.sha };
     } catch (e) {
       if (e.status === 404) return null;
@@ -300,9 +303,10 @@
     document.body.appendChild(bg);
     return bg;
   }
-  function confirmDialog(title, text, ok, danger) {
+  // html: gotowa (już zabezpieczona) treść pod tekstem, np. lista
+  function confirmDialog(title, text, ok, danger, html) {
     return new Promise(resolve => {
-      const bg = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="adm-actions">' +
+      const bg = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' + (html || '') + '<div class="adm-actions">' +
         '<button class="btn btn-ghost" type="button" data-v="0">Anuluj</button>' +
         '<button class="btn ' + (danger ? 'btn-danger' : '') + '" type="button" data-v="1">' + esc(ok || 'OK') + '</button></div>');
       const done = v => { bg.remove(); document.removeEventListener('keydown', key); resolve(v); };
@@ -377,10 +381,10 @@
   /* ---------- Dane ---------- */
   function snapshot(doc) { S.orig[doc] = JSON.stringify(S.data[doc]); }
   function isDirty(doc) { return JSON.stringify(S.data[doc]) !== S.orig[doc]; }
-  function dirtyDocs() { return ['site', 'calculator'].filter(isDirty); }
+  function dirtyDocs() { return ['site', 'calculator', 'legal'].filter(isDirty); }
 
   async function loadData() {
-    const [site, calc, list] = await Promise.all([readJSON(DOCS.site), readJSON(DOCS.calculator), readJSON(DOCS.listings)]);
+    const [site, calc, list, legal] = await Promise.all([readJSON(DOCS.site), readJSON(DOCS.calculator), readJSON(DOCS.listings), readJSON(DOCS.legal)]);
     if (!site || !calc) throw new Error('W repozytorium brakuje plików data/site.json lub data/calculator.json. Opublikuj najpierw nową wersję strony.');
     S.data.site = site.data;
     S.data.calculator = calc.data;
@@ -389,8 +393,10 @@
     S.shas[DOCS.site] = site.sha;
     S.shas[DOCS.calculator] = calc.sha;
     S.shas[DOCS.listings] = list ? list.sha : undefined;
+    S.data.legal = legal ? legal.data : { owner: {}, retentionMonths: 12, terms: { title: 'Regulamin', sections: [] }, privacy: { title: 'Polityka prywatności', sections: [] } };
+    S.shas[DOCS.legal] = legal ? legal.sha : undefined;
     S.pending = [];
-    ['site', 'calculator', 'listings'].forEach(snapshot);
+    ['site', 'calculator', 'listings', 'legal'].forEach(snapshot);
   }
   async function reloadData() {
     busy(true, 'Wczytywanie danych…');
@@ -440,12 +446,12 @@
 
     const repoName = S.repo.owner + '/' + S.repo.repo;
     loginShell(
-      '<h1>Pierwsze logowanie</h1>' +
+      '<h1>' + (vault ? 'Nowy token' : 'Pierwsze logowanie') + '</h1>' +
       '<p>Panel zapisuje zmiany prosto w repozytorium strony na GitHubie (<b>' + esc(repoName) + '</b>), a GitHub Pages od razu je publikuje. ' +
       'Potrzebny jest do tego klucz dostępu (token). Wklejasz go tylko raz na tym urządzeniu: zostanie zaszyfrowany Twoim hasłem.</p>' +
       '<ol class="login-steps">' +
         '<li>Otwórz <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → nowy token (fine-grained)</a> i zaloguj się na swoje konto.</li>' +
-        '<li>Nazwa: np. <code>Panel BanSwap</code>, ważność (Expiration): np. 1 rok.</li>' +
+        '<li>Nazwa: np. <code>Panel BanSwap</code>, ważność (Expiration): najdłuższa, czyli rok. Zapamiętaj datę, wpiszesz ją niżej.</li>' +
         '<li><b>Repository access</b>: <i>Only select repositories</i> → <code>' + esc(S.repo.repo) + '</code>.</li>' +
         '<li><b>Permissions</b>: dodaj <code>Contents</code> → <i>Read and write</i> oraz <code>Actions</code> → <i>Read and write</i> (automatyczne pobieranie danych z OLX/Allegro). Opcjonalnie <code>Pages</code> → <i>Read-only</i>, żeby panel pokazywał postęp publikacji.</li>' +
         '<li>Kliknij <b>Generate token</b>, skopiuj go i wklej poniżej.</li>' +
@@ -453,6 +459,7 @@
       (msg ? '<div class="err">' + esc(msg) + '</div>' : '') +
       '<form id="setupForm">' +
         '<div class="field"><label for="tk">Token GitHub</label><input class="input mono" id="tk" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></div>' +
+        '<div class="field"><label for="tkExp">Token ważny do (opcjonalnie)</label><input class="input" id="tkExp" type="date"><div class="help">Panel przypomni Ci o wymianie 30 dni wcześniej.</div></div>' +
         '<div class="form-grid">' +
           '<div class="field"><label for="np1">Ustal hasło do panelu</label><input class="input" id="np1" type="password" autocomplete="new-password" minlength="6" required></div>' +
           '<div class="field"><label for="np2">Powtórz hasło</label><input class="input" id="np2" type="password" autocomplete="new-password" minlength="6" required></div>' +
@@ -474,7 +481,7 @@
     $('#setupForm').addEventListener('submit', async e => {
       e.preventDefault();
       const token = $('#tk').value.trim();
-      const p1 = $('#np1').value, p2 = $('#np2').value;
+      const p1 = $('#np1').value, p2 = $('#np2').value, exp = $('#tkExp').value;
       if (!token) return renderLogin('Wklej token GitHub.', true);
       if (p1.length < 6) return renderLogin('Hasło musi mieć co najmniej 6 znaków.', true);
       if (p1 !== p2) return renderLogin('Hasła nie są takie same.', true);
@@ -494,6 +501,7 @@
       }
       localStorage.setItem(VAULT_KEY, JSON.stringify(await encryptToken(token, p1)));
       sessionStorage.setItem(SESSION_KEY, token);
+      setExpiry(exp);
       busy(false);
       startApp();
     });
@@ -659,7 +667,11 @@
         used.add(id);
         m.id = id;
       });
+      const odd = priceWarnings();
+      if (odd.length && !(await confirmDialog('Sprawdź ceny przed zapisaniem', 'Te zmiany wyglądają na pomyłkę:', 'Zapisz mimo to', true,
+        '<ul class="odd-list">' + odd.slice(0, 12).map(x => '<li>' + x + '</li>').join('') + (odd.length > 12 ? '<li>…i jeszcze ' + (odd.length - 12) + '</li>' : '') + '</ul>'))) return;
     }
+    if (docs.includes('legal')) S.data.legal.updated = isoDay(new Date());
     const files = [], expect = {};
     docs.forEach(d => {
       files.push({ path: DOCS[d], text: JSON.stringify(S.data[d], null, 2) + '\n' });
@@ -676,6 +688,22 @@
       S.pending = [];
     });
     if (ok) rerender();
+  }
+
+  // Literówki: cena zmieniona o ponad 40% albo skup po cenie, za którą telefony się sprzedaje
+  function priceWarnings() {
+    const was = {};
+    (JSON.parse(S.orig.calculator).models || []).forEach(m => Object.keys(m.prices || {}).forEach(s => { was[m.id + '|' + s] = { price: Number(m.prices[s]) || 0, on: m.active !== false }; }));
+    const out = [];
+    S.data.calculator.models.forEach(m => Object.keys(m.active === false ? {} : m.prices || {}).forEach(s => {
+      const now = Number(m.prices[s]) || 0, o = was[m.id + '|' + s] || { price: 0, on: false };
+      if (!now || (now === o.price && o.on)) return;
+      const name = '<b>' + esc(m.name) + ' ' + esc(BS.storageLabel(s)) + '</b>: ', r = mkRow(m.name, s);
+      if (now < 0) out.push(name + 'cena poniżej zera');
+      else if (o.price && (now > o.price * 1.4 || now < o.price * 0.6)) out.push(name + BS.price(o.price) + ' → ' + BS.price(now));
+      else if (r && now >= r.median) out.push(name + 'płacisz ' + BS.price(now) + ', a na rynku kosztuje ' + BS.price(r.median));
+    }));
+    return out;
   }
 
   function previewDoc(doc, page) {
@@ -933,6 +961,151 @@
      WIDOKI
      ====================================================================== */
 
+  /* ---------- Stan strony (Pulpit) ---------- */
+  const isoDay = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const days = n => n + (n === 1 ? ' dzień' : ' dni');
+  // field: pole, do którego panel przewinie po przejściu
+  const go = (hash, label, field) => '<a class="btn btn-ghost btn-sm" href="#/' + hash + '"' + (field ? ' data-field="' + field + '"' : '') + '>' + label + '</a>';
+  const HOOK_FIELD = 'dcHook';
+
+  // Data ważności tokenu: GitHub nie podaje jej przeglądarce, więc wpisuje ją użytkownik
+  function setExpiry(v) {
+    if (v) localStorage.setItem(EXPIRY_KEY, v); else localStorage.removeItem(EXPIRY_KEY);
+  }
+  function tokenDays() {
+    const v = localStorage.getItem(EXPIRY_KEY);
+    if (!v) return null;
+    if (v === 'never') return Infinity;
+    const d = new Date(v + 'T23:59:59');
+    return isNaN(d) ? null : Math.floor((d - Date.now()) / 86400000);
+  }
+
+  const HEALTH = [
+    ['Zgłoszenia od klientów', async () => {
+      const c = S.data.site.contact || {}, hook = BS.discordHook(c.discordHook);
+      if (!hook) {
+        return c.formEndpoint ? ['ok', 'Przychodzą na e-mail przez Formspree.']
+          : ['bad', 'Brak webhooka Discord. Klient musi sam wysłać SMS albo e-mail.', go('kontakt', 'Ustaw', HOOK_FIELD)];
+      }
+      let res = null;
+      try { res = await BS.request(hook, { cache: 'no-store' }, 10000); } catch (e) { /* brak połączenia */ }
+      if (res && res.ok) return ['ok', 'Discord je przyjmuje.'];
+      if (res && [401, 403, 404].includes(res.status)) return ['bad', 'Webhook został usunięty na Discordzie, więc zgłoszenia nie dochodzą. Utwórz nowy i wklej jego adres.', go('kontakt', 'Napraw', HOOK_FIELD)];
+      return ['warn', 'Nie udało się teraz połączyć z Discordem.'];
+    }],
+    ['Skan rynku', async () => {
+      await loadMarket();
+      while (S.market.loading) await mkWait(150);
+      const m = S.market, scan = '<button class="btn btn-ghost btn-sm" type="button" data-hc="scan">Skanuj teraz</button>';
+      if (m.run || m.starting) return ['ok', 'Właśnie trwa, zwykle 30–40 minut.'];
+      if (!m.data) return ['warn', 'Brak wyników skanu.', scan];
+      const old = Math.floor((Date.now() - new Date(m.data.updatedAt)) / 86400000);
+      return old >= 3 ? ['bad', 'Ostatni był ' + days(old) + ' temu, a powinien robić się codziennie.', scan] : ['ok', 'Ostatni: ' + esc(mkTime(m.data.updatedAt)) + '.'];
+    }],
+    ['Ceny skupu', async () => {
+      await loadMarket();
+      while (S.market.loading) await mkWait(150);
+      const high = [];
+      S.data.calculator.models.forEach(m => Object.keys(m.active === false ? {} : m.prices || {}).forEach(s => {
+        const p = Number(m.prices[s]) || 0, r = mkRow(m.name, s);
+        if (p && r && p >= r.median) high.push(esc(m.name) + ' ' + esc(BS.storageLabel(s)) + ' (' + BS.price(p) + ', rynek ' + BS.price(r.median) + ')');
+      }));
+      if (!S.market.data) return ['warn', 'Bez skanu nie da się ich porównać z rynkiem.'];
+      return high.length ? ['warn', 'Płacisz tyle co rynek albo więcej: ' + high.slice(0, 4).join(', ') + (high.length > 4 ? ' i jeszcze ' + (high.length - 4) : '') + '.', go('kalkulator', 'Zmień')]
+        : ['ok', 'Wszystkie niższe niż typowa cena na rynku.'];
+    }],
+    ['Codzienna kontrola', async () => {
+      const mine = [MARKET_WORKFLOW, CHECK_WORKFLOW, IMPORT_WORKFLOW];
+      let flows = [], run = null;
+      try {
+        flows = ((await gh(R() + '/actions/workflows?per_page=100')) || {}).workflows || [];
+        const r = await gh(R() + '/actions/workflows/' + CHECK_WORKFLOW + '/runs?per_page=1&status=completed');
+        run = ((r && r.workflow_runs) || [])[0];
+      } catch (e) {
+        if (e instanceof AuthError) throw e;
+        if (e.status === 403) return ['warn', 'Token nie ma uprawnienia „Actions: Read and write”, więc nie da się tego sprawdzić.', go('ustawienia', 'Token', 'tNew')];
+      }
+      const off = flows.filter(w => mine.includes(String(w.path).split('/').pop()) && w.state !== 'active');
+      if (off.length) {
+        return ['bad', 'GitHub wyłączył zadania: ' + esc(off.map(w => w.name).join(', ')) + '.',
+          '<button class="btn btn-ghost btn-sm" type="button" data-hc="enable" data-ids="' + off.map(w => Number(w.id)).join(',') + '">Włącz</button>'];
+      }
+      // Discorda i skan sprawdzamy wyżej na bieżąco; ogłoszenia liczą się tylko, dopóki nie zmieniono linku albo statusu
+      const h = await readJSON(HEALTH_PATH);
+      const list = ((h && h.data && h.data.problems) || []).filter(p => {
+        if (/^(hook|scan):/.test(p.id)) return false;
+        if (!p.listing) return true;
+        const it = S.data.listings.items.find(i => i.id === p.listing);
+        return it && it.url === p.url && ['active', 'reserved'].includes(it.status);
+      });
+      if (list.length) return [list.some(p => p.level === 'bad') ? 'bad' : 'warn', list.map(p => esc(p.text)).join('<br>'), list.some(p => p.listing) ? go('ogloszenia', 'Ogłoszenia') : ''];
+      if (!run) return ['ok', 'Włączona, pierwszy raz zrobi się w ciągu doby.'];
+      return ['ok', 'Strona i linki do ogłoszeń działają. Ostatnia: ' + esc(mkTime(run.run_started_at || run.created_at)) + '.'];
+    }],
+    ['Token GitHub', async () => {
+      const n = tokenDays();
+      if (n === null) return ['warn', 'Wpisz, do kiedy jest ważny, a panel przypomni o wymianie.', go('ustawienia', 'Wpisz', 'expDate')];
+      if (n === Infinity) return ['ok', 'Bezterminowy.'];
+      if (n < 0) return ['bad', 'Data ważności minęła. Utwórz nowy token, bo panel przestanie zapisywać zmiany.', go('ustawienia', 'Wymień', 'tNew')];
+      return n <= 30 ? ['warn', 'Wygasa za ' + days(n) + '. Utwórz nowy, zanim panel przestanie działać.', go('ustawienia', 'Wymień', 'tNew')] : ['ok', 'Ważny jeszcze ' + days(n) + '.'];
+    }],
+    ['Dane właściciela', async () => {
+      const o = S.data.legal.owner || {};
+      return o.name && o.address ? ['ok', 'Są w regulaminie i polityce prywatności.']
+        : ['warn', 'Prawo wymaga, żeby na stronie było imię i nazwisko (albo nazwa firmy) i adres tego, kto ją prowadzi.', go('kontakt', 'Uzupełnij', 'f_legal_owner_name')];
+    }]
+  ];
+
+  async function loadHealth() {
+    const ul = document.getElementById('health');
+    if (!ul) return;
+    const head = document.getElementById('healthSum');
+    const id = S.healthRun = (S.healthRun || 0) + 1;
+    head.textContent = 'Sprawdzam…';
+    head.className = 'muted';
+    ul.innerHTML = HEALTH.map(h => '<li><i class="d"></i><div><b>' + h[0] + '</b><small>Sprawdzam…</small></div></li>').join('');
+    const levels = await Promise.all(HEALTH.map(async (h, i) => {
+      let r;
+      try { r = await h[1](); } catch (e) {
+        if (e instanceof AuthError) { if (S.token) handleError(e); return 'warn'; }
+        r = ['warn', 'Nie udało się sprawdzić: ' + esc(friendlyError(e))];
+      }
+      const li = ul.children[i];
+      if (li && S.healthRun === id) {
+        li.className = r[0];
+        li.innerHTML = '<i class="d"></i><div><b>' + h[0] + '</b><small>' + r[1] + '</small></div>' + (r[2] || '');
+      }
+      return r[0];
+    }));
+    if (S.healthRun !== id || !document.getElementById('healthSum')) return;
+    const todo = levels.filter(l => l !== 'ok').length;
+    head.textContent = todo ? 'Do zrobienia: ' + todo : 'Wszystko działa';
+    head.className = levels.includes('bad') ? 'neg' : todo ? 'warn-t' : 'pos';
+  }
+
+  async function onHealthAction(e) {
+    const link = e.target.closest('[data-field]');
+    if (link) {
+      setTimeout(() => {
+        const el = document.getElementById(link.dataset.field);
+        if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
+      }, 150);
+      return;
+    }
+    const b = e.target.closest('[data-hc]');
+    if (!b) return;
+    if (b.dataset.hc === 'scan') { mkStart().then(loadHealth); return; }
+    b.disabled = true;
+    try {
+      for (const id of b.dataset.ids.split(',')) await gh(R() + '/actions/workflows/' + id + '/enable', { method: 'PUT' });
+      toast('Włączone');
+    } catch (err) {
+      if (err instanceof AuthError) { handleError(err); return; }
+      alertDialog('Nie udało się włączyć', err.status === 403 ? 'Token nie ma uprawnienia „Actions: Read and write”. Włącz zadania na GitHubie w zakładce Actions albo dodaj to uprawnienie do tokenu.' : friendlyError(err));
+    }
+    loadHealth();
+  }
+
   /* ---------- Pulpit ---------- */
   function renderDashboard() {
     const items = S.data.listings.items;
@@ -947,6 +1120,8 @@
         '<div class="kpi r"><small>Sprzedane</small><b>' + n('sold') + '</b></div>' +
         '<div class="kpi"><small>Modele w kalkulatorze</small><b>' + models + '</b></div>' +
       '</div>' +
+      '<div class="panel"><div class="panel-head"><h2>Stan strony</h2><span class="health-sum"><span id="healthSum"></span>' +
+        '<button class="ib" type="button" id="refHealth" title="Sprawdź ponownie">' + icon('refresh') + '</button></span></div><ul class="health" id="health"></ul></div>' +
       '<div class="cols">' +
         '<div class="panel"><h2>Szybkie akcje</h2><div class="quick">' +
           '<a href="#/ogloszenia/nowe"><span class="icon-box">' + icon('plus') + '</span>Dodaj ogłoszenie</a>' +
@@ -965,7 +1140,10 @@
         '<li>Gdy telefon się sprzeda, zmień status na „Sprzedane” na liście ogłoszeń.</li>' +
       '</ol></div>');
     loadCommits();
+    loadHealth();
     $('#refCommits').addEventListener('click', loadCommits);
+    $('#refHealth').addEventListener('click', () => { if (S.market) S.market.loadedAt = 0; loadHealth(); });
+    $('#health').addEventListener('click', onHealthAction);
   }
 
   async function loadCommits() {
@@ -2379,6 +2557,18 @@
       (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></summary><div class="pbody">' + body + '</div></details>';
   }
 
+  // Regulamin i polityka prywatności: te same pola, osobny plik data/legal.json
+  function legalEditor(key, title, sub, page) {
+    const f = fields('legal');
+    return section('legal-' + key, 'file', title, sub,
+      '<p class="help" style="margin:0 0 14px">Nowa linia to nowy akapit, a „- ” na początku linii to punkt listy. Pola w klamrach uzupełniają się same: ' +
+        '{wlasciciel}, {kontakt}, {email}, {nazwa}, {okres}. Dane właściciela wpisujesz w zakładce <a href="#/kontakt">Kontakt i linki</a>.</p>' +
+      '<div class="form-grid">' + f.text(key + '.title', 'Tytuł') + f.area(key + '.intro', 'Wstęp', { rows: 2 }) + '</div>' +
+      listEd('legal', key + '.sections', q => f.text(q + '.h', 'Nagłówek', { sum: true }) + f.area(q + '.p', 'Treść', { rows: 6 }),
+        () => ({ h: 'Nowy punkt', p: '' }), { add: 'Dodaj punkt', sum: x => x.h }) +
+      '<div class="add-row"><button type="button" class="btn btn-ghost btn-sm" data-legalpv="' + page + '">' + icon('eye') + 'Podgląd</button></div>');
+  }
+
   function renderContent() {
     const f = fields('site');
     const iconCards = (p, add) => listEd('site', p, q =>
@@ -2428,9 +2618,14 @@
           f.text('seo.title', 'Tytuł strony w Google', { cls: 'full' }) +
           f.area('seo.description', 'Opis strony w Google', { cls: 'full', rows: 2, help: 'Najlepiej 120–160 znaków.' }) +
           f.image('brand.logo', 'Logo', { cls: 'full', max: 512, help: 'Kwadratowe logo, najlepiej SVG lub PNG.' }) +
-        '</div>'),
+        '</div>') +
+      '<div data-doc="legal">' +
+        legalEditor('terms', 'Regulamin', 'Zasady korzystania ze strony, link w stopce', 'regulamin.html') +
+        legalEditor('privacy', 'Polityka prywatności', 'Co się dzieje z danymi klientów, link w stopce i przy formularzu', 'polityka-prywatnosci.html') +
+      '</div>',
       'site');
     $('#pvSite').addEventListener('click', () => previewDoc('site', 'index.html'));
+    document.querySelectorAll('[data-legalpv]').forEach(b => b.addEventListener('click', () => previewDoc('legal', b.dataset.legalpv)));
   }
 
   /* ---------- Kontakt i linki ---------- */
@@ -2440,6 +2635,7 @@
     if (!S2.announcement) S2.announcement = { enabled: false, text: '', link: '' };
     if (!S2.marketplaces) S2.marketplaces = {};
     if (!S2.contact) S2.contact = {};
+    const g = fields('legal');
     view(
       top('Kontakt i linki', 'Dane kontaktowe, profile na OLX/Allegro, social media i pasek z ogłoszeniem.',
         '<button class="btn btn-ghost" type="button" id="pvSite">' + icon('eye') + 'Podgląd strony</button>') +
@@ -2456,18 +2652,26 @@
       '</div>' +
       f.toggle('contact.hideFloating', 'Ukryj pływający przycisk kontaktu', { help: 'Zielony przycisk w prawym dolnym rogu każdej strony. Prowadzi na WhatsApp, a gdy go nie ma, do telefonu, Messengera lub e-maila.' }) +
       '</div>' +
+      '<div class="panel" data-doc="legal"><h2>Kto prowadzi stronę</h2>' +
+        '<p class="help">Ustawa o świadczeniu usług drogą elektroniczną wymaga tych danych na stronie. Pokażą się tylko w regulaminie i polityce prywatności.</p>' +
+        '<div class="form-grid">' +
+          g.text('owner.name', 'Imię i nazwisko albo nazwa firmy') +
+          g.text('owner.address', 'Adres', { ph: 'ulica i numer, kod pocztowy, miasto' }) +
+          g.text('owner.nip', 'NIP (jeśli masz firmę)') +
+          g.num('retentionMonths', 'Jak długo trzymasz stare zgłoszenia', { min: 1, max: 60, suffix: 'mies.', help: 'Tyle obiecuje polityka prywatności. Starsze zgłoszenia usuwasz na Discordzie samodzielnie.' }) +
+        '</div></div>' +
       '<div class="panel"><h2>Zgłoszenia z kalkulatora</h2>' +
         '<p class="help">Gdy klient kliknie „Wyślij zgłoszenie” w wycenie, zgłoszenie może przyjść na Twój kanał na Discordzie: model, cena, stan, uszkodzenia i dane kontaktowe. ' +
-        'Bez ustawień formularz otwiera program pocztowy klienta z gotową wiadomością na Twój e-mail.</p>' +
+        'Bez ustawień klient dostaje gotowy SMS albo e-mail do Ciebie, ale musi go wysłać sam.</p>' +
         '<div class="field"><label for="dcHook">Webhook Discord</label>' +
           '<div class="url-row"><input class="input mono" id="dcHook" type="url" spellcheck="false" autocomplete="off" placeholder="https://discord.com/api/webhooks/…" value="' + esc(BS.discordHook(S2.contact.discordHook)) + '">' +
           '<button class="btn btn-sm btn-ghost" type="button" id="dcTest">' + icon('chat') + 'Wyślij test</button></div>' +
           '<div id="dcMsg"></div>' +
           '<div class="help" style="margin-top:8px">Jak go zdobyć: na Discordzie kliknij zębatkę przy kanale → <b>Integracje</b> → <b>Webhooki</b> → <b>Nowy webhook</b> → <b>Kopiuj URL webhooka</b> i wklej tutaj. ' +
-          'Najlepiej załóż osobny kanał tylko na zgłoszenia. Adres jest zapisany w plikach strony w ukrytej formie, żeby nie wyłapały go automatyczne boty. ' +
+          'Najlepiej załóż osobny, prywatny kanał, bo trafiają tam dane klientów. Przychodzą na niego też ostrzeżenia z codziennej kontroli strony. Adres jest zapisany w plikach strony w ukrytej formie, żeby nie wyłapały go automatyczne boty. ' +
           'Gdyby na kanał zaczął przychodzić spam, usuń webhook na Discordzie i wklej nowy.</div></div>' +
         '<details style="margin-top:6px"><summary class="linkish" style="list-style:none">Zgłoszenia na e-mail (Formspree, opcjonalnie)</summary><div style="margin-top:12px">' +
-          f.text('contact.formEndpoint', 'Adres formularza Formspree', { ph: 'https://formspree.io/f/xxxxxxx', help: 'Załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres. Działa razem z Discordem.' }) +
+          f.text('contact.formEndpoint', 'Adres formularza Formspree', { ph: 'https://formspree.io/f/xxxxxxx', help: 'Załóż darmowy formularz na <a href="https://formspree.io" target="_blank" rel="noopener" style="color:#93c5fd">formspree.io</a> i wklej jego adres. Działa razem z Discordem. Dopisz wtedy Formspree do polityki prywatności (Treść strony).' }) +
         '</div></details></div>' +
       '<div class="panel"><h2>Profile sprzedażowe</h2><p class="help">Linki do Twoich profili ze wszystkimi ofertami. Pokażą się pod listą ogłoszeń i w stopce.</p><div class="form-grid">' +
         f.text('marketplaces.olx', 'Profil OLX', { ph: 'https://www.olx.pl/oferty/uzytkownik/…' }) +
@@ -2512,6 +2716,68 @@
     });
   }
 
+  /* ---------- Cofanie zmian ---------- */
+  async function loadHistory() {
+    const ul = document.getElementById('histList'), sel = document.getElementById('histDoc');
+    if (!ul || !sel) return;
+    const doc = sel.value;
+    ul.innerHTML = '<li class="muted">Wczytywanie…</li>';
+    try {
+      const list = await gh(R() + '/commits?per_page=12&path=' + encodeURIComponent(DOCS[doc]) + '&sha=' + encodeURIComponent(S.repo.branch));
+      if (!document.getElementById('histList') || sel.value !== doc) return;
+      ul.innerHTML = (list || []).map((c, i) => {
+        const when = c.commit.committer && c.commit.committer.date;
+        return '<li><span>' + esc(String(c.commit.message || '').split('\n')[0]) + '<small>' + esc(mkTime(when)) + '</small></span>' +
+          (i ? '<button class="btn btn-ghost btn-sm" type="button" data-restore="' + esc(c.sha) + '" data-when="' + esc(mkTime(when)) + '">Wczytaj</button>' : '<small class="pos">obecna</small>') + '</li>';
+      }).join('') || '<li class="muted">Brak historii</li>';
+    } catch (e) {
+      if (e instanceof AuthError) return handleError(e);
+      ul.innerHTML = '<li class="muted">Nie udało się wczytać historii</li>';
+    }
+  }
+
+  // Ile się zmieni: ceny liczymy po modelach, resztę po polach
+  function versionDiff(doc, now, old) {
+    if (doc !== 'calculator') {
+      const flat = (o, p, m) => { if (o && typeof o === 'object') Object.keys(o).forEach(k => flat(o[k], p + '.' + k, m)); else m[p] = o; return m; };
+      const a = flat(now, '', {}), b = flat(old, '', {});
+      const n = new Set(Object.keys(a).concat(Object.keys(b)).filter(k => a[k] !== b[k])).size;
+      return n ? 'Liczba pól, które się zmienią: ' + n + '.' : '';
+    }
+    const map = C => { const m = { p: {}, on: {} }; (C.models || []).forEach(x => { m.on[x.id] = x.active !== false; Object.keys(x.prices || {}).forEach(s => { m.p[x.id + '|' + s] = String(x.prices[s]); }); }); return m; };
+    const a = map(now), b = map(old), diff = k => Object.keys(Object.assign({}, a[k], b[k])).filter(x => a[k][x] !== b[k][x]).length;
+    const rest = C => JSON.stringify(Object.assign({}, C, { models: 0 }));
+    const parts = [];
+    if (diff('p')) parts.push('ceny: ' + diff('p'));
+    if (diff('on')) parts.push('włączone lub wyłączone modele: ' + diff('on'));
+    if (rest(now) !== rest(old)) parts.push('pytania, bateria albo teksty');
+    return parts.length ? 'Zmieni się: ' + parts.join(', ') + '.' : '';
+  }
+
+  async function restoreVersion(doc, sha, when) {
+    busy(true, 'Wczytywanie wersji…');
+    let old;
+    try {
+      old = await readJSON(DOCS[doc], sha);
+      if (!old) throw new Error('Tej wersji nie ma już w historii.');
+    } catch (e) { handleError(e); return; }
+    busy(false);
+    old = old.data;
+    // Stara wersja nie może wyłączyć zgłoszeń ani usunąć danych właściciela
+    if (doc === 'site') {
+      const c = S.data.site.contact || {};
+      old.contact = Object.assign({}, old.contact, { discordHook: c.discordHook || '', formEndpoint: c.formEndpoint || '' });
+    }
+    if (doc === 'legal') old.owner = clone(S.data.legal.owner || {});
+    const diff = versionDiff(doc, S.data[doc], old);
+    if (!diff) { toast('Ta wersja jest taka sama jak obecna'); return; }
+    if (!(await confirmDialog('Wczytać wersję z ' + when + '?', diff + ' Na stronę trafi dopiero, gdy klikniesz „Zapisz i opublikuj”.', 'Wczytaj'))) return;
+    S.data[doc] = old;
+    location.hash = doc === 'calculator' ? '#/kalkulator' : '#/tresc';
+    updateSavebar();
+    toast('Wczytano wersję z ' + when + '. Sprawdź ją i zapisz albo kliknij „Odrzuć”.', 5000);
+  }
+
   /* ---------- Ustawienia ---------- */
   function renderSettings() {
     const adminUrl = location.href.split('#')[0];
@@ -2525,9 +2791,17 @@
           '<div id="pwMsg"></div><button class="btn" type="submit">' + icon('lock') + 'Zmień hasło</button></form></div>' +
         '<div class="panel"><h2>Nowy token GitHub</h2><p class="help">Gdy token wygaśnie albo chcesz go zmienić. Utwórz nowy na <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:#93c5fd">GitHubie</a> (Contents: Read and write, Actions: Read and write).</p><form id="tkForm">' +
           '<div class="field"><label for="tNew">Nowy token</label><input class="input mono" id="tNew" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></div>' +
+          '<div class="field"><label for="tExp">Ważny do</label><input class="input" id="tExp" type="date"></div>' +
           '<div class="field"><label for="tPw">Obecne hasło do panelu</label><input class="input" id="tPw" type="password" autocomplete="current-password"></div>' +
           '<div id="tkMsg"></div><button class="btn" type="submit">Zapisz token</button></form></div>' +
+        '<div class="panel"><h2>Do kiedy ważny jest token</h2><p class="help">Datę znajdziesz na <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener" style="color:#93c5fd">liście swoich tokenów</a> (Expires on). Panel przypomni Ci 30 dni wcześniej.</p>' +
+          '<div class="field"><label for="expDate">Data</label><input class="input" id="expDate" type="date"></div>' +
+          '<label class="switch"><input type="checkbox" id="expNever"><span class="sw"></span>Token jest bezterminowy</label></div>' +
       '</div><div>' +
+        '<div class="panel"><h2>Cofnij zmiany</h2><p class="help">Każdy zapis zostaje w historii. Wczytana wersja trafi na stronę dopiero, gdy ją zapiszesz.</p>' +
+          '<div class="field"><label for="histDoc">Co przywrócić</label><select class="select" id="histDoc"><option value="calculator">Kalkulator i ceny</option>' +
+          '<option value="site">Treść strony i kontakt</option><option value="legal">Regulamin i polityka prywatności</option></select></div>' +
+          '<ul class="commits hist" id="histList"></ul></div>' +
         '<div class="panel"><h2>Jak wejść do panelu</h2>' +
           '<p class="help" style="margin:0 0 10px">Panel nie jest podlinkowany na stronie. Dodaj ten adres do zakładek:</p>' +
           '<div class="mono" style="padding:12px;border-radius:12px;background:rgba(0,0,0,.3);word-break:break-all">' + esc(adminUrl) + '</div>' +
@@ -2573,9 +2847,23 @@
       }
       localStorage.setItem(VAULT_KEY, JSON.stringify(await encryptToken(token, $('#tPw').value)));
       sessionStorage.setItem(SESSION_KEY, token);
+      setExpiry($('#tExp').value);
+      showExpiry();
       e.target.reset();
       msg.innerHTML = '<div class="ok-box">Nowy token działa i został zapisany.</div>';
     });
+    const showExpiry = () => {
+      const v = localStorage.getItem(EXPIRY_KEY) || '';
+      $('#expNever').checked = v === 'never';
+      $('#expDate').value = v === 'never' ? '' : v;
+      $('#expDate').disabled = v === 'never';
+    };
+    showExpiry();
+    $('#expDate').addEventListener('change', e => { setExpiry(e.target.value); showExpiry(); toast('Zapisano datę ważności'); });
+    $('#expNever').addEventListener('change', e => { setExpiry(e.target.checked ? 'never' : ''); showExpiry(); });
+    $('#histDoc').addEventListener('change', loadHistory);
+    $('#histList').addEventListener('click', e => { const b = e.target.closest('[data-restore]'); if (b) restoreVersion($('#histDoc').value, b.dataset.restore, b.dataset.when); });
+    loadHistory();
     $('#sOut').addEventListener('click', logout);
     $('#sForget').addEventListener('click', async () => {
       if (!(await confirmDialog('Zapomnieć to urządzenie?', 'Zaszyfrowany token zostanie usunięty z tej przeglądarki. Sam token na GitHubie nadal będzie działał (możesz go tam usunąć).', 'Zapomnij', true))) return;

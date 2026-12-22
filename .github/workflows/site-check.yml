@@ -1,0 +1,62 @@
+# Codzienna kontrola: czy strona działa, Discord przyjmuje zgłoszenia, skan rynku jest świeży, a linki do ogłoszeń żyją.
+# Wynik trafia do data/health.json (panel admina → Pulpit → Stan strony), nowe problemy także na Discorda.
+# Przy poważnym problemie zadanie kończy się błędem i GitHub wysyła e-mail do właściciela.
+name: Kontrola strony
+
+on:
+  schedule:
+    - cron: '23 13 * * *'   # raz dziennie, po skanie rynku
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Tryb testowy (tylko sprawdź, nic nie zapisuj i nie wysyłaj)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Sprawdź stronę
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python .github/scripts/site_check.py --dry-run
+          else
+            python .github/scripts/site_check.py
+          fi
+
+      - name: Zapisz wynik w repozytorium
+        if: ${{ always() && !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Brak zmian do zapisania"
+            exit 0
+          fi
+          git commit --quiet -m "Kontrola strony $(date -u +%Y-%m-%d)"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase --quiet origin "$GITHUB_REF_NAME" && git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
+              exit 0
+            fi
+            sleep $((i * 3))
+          done
+          echo "Nie udało się zapisać wyniku kontroli"
+          exit 1

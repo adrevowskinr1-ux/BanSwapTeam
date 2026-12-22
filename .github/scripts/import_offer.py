@@ -97,13 +97,16 @@ def find_storage(text):
 
 
 def find_iphone(text):
-    m = re.search(r'\biphone\s*(se|xr|xs|x|\d{1,2}e?)(?:\s+(pro\s*max|pro|plus|mini|max))?\b', text, re.I)
+    m = re.search(r'\biphone\s*(se|xr|xs|x|\d{1,2})(?:\s*(pro\s*max|pro|plus|mini|max|air|ultra|fold|e))?\b', text, re.I)
     if not m:
-        return ''
-    gen = m.group(1)
-    gen = gen.upper() if gen.lower() in ('se', 'x', 'xr', 'xs') else gen.lower()
+        m = re.search(r'\biphone\s+(air|ultra|fold)\b', text, re.I)
+        return 'iPhone %s' % m.group(1).capitalize() if m else ''
+    gen = m.group(1).upper()
     v = re.sub(r'\s+', '', (m.group(2) or '').lower())
-    variant = {'promax': 'Pro Max', 'pro': 'Pro', 'plus': 'Plus', 'mini': 'mini', 'max': 'Max'}.get(v, '')
+    if v == 'e':
+        return 'iPhone %se' % gen
+    variant = {'promax': 'Pro Max', 'pro': 'Pro', 'plus': 'Plus', 'mini': 'mini', 'max': 'Max',
+               'air': 'Air', 'ultra': 'Ultra', 'fold': 'Fold'}.get(v, '')
     return ('iPhone %s %s' % (gen, variant)).strip()
 
 

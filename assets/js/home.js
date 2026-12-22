@@ -103,6 +103,24 @@
       '</div></section>';
   }
 
+  // Dane firmy dla wyszukiwarek
+  function orgData(site) {
+    const c = site.contact || {}, m = site.marketplaces || {};
+    const abs = u => new URL(u, location.href).href;
+    const ld = {
+      '@context': 'https://schema.org', '@type': 'Organization',
+      name: (site.brand && site.brand.name) || 'BanSwap Team', url: abs('./'), logo: abs('assets/img/icon-512.png'),
+      description: (site.seo && site.seo.description) || undefined, email: c.email || undefined,
+      telephone: c.phone ? BS.digits(c.phone).replace(/^(\d{9})$/, '+48$1') : undefined, areaServed: 'PL',
+      address: c.city ? { '@type': 'PostalAddress', addressLocality: c.city, addressCountry: 'PL' } : undefined,
+      sameAs: (site.social || []).map(s => s.url).concat([m.olx, m.allegroLokalnie, m.allegro]).filter(u => BS.safeUrl(u))
+    };
+    const s = document.createElement('script');
+    s.type = 'application/ld+json';
+    s.textContent = JSON.stringify(ld);
+    document.head.appendChild(s);
+  }
+
   function sortListings(items) {
     return items.slice().sort((a, b) =>
       (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
@@ -117,6 +135,11 @@
       if (meta) meta.setAttribute('content', seo.description);
     }
     const main = document.getElementById('main');
+    if (site.failed) {
+      main.innerHTML = '<div class="container section" id="homeErr"></div>';
+      BS.loadError(document.getElementById('homeErr'), 'Nie udało się wczytać strony');
+      return;
+    }
     main.innerHTML =
       hero(site.hero || {}) +
       stats(site.stats) +
@@ -128,11 +151,10 @@
       cta(site.cta) +
       contact(site);
     BS.observe(main);
+    orgData(site);
 
-    if (location.hash) {
-      const target = document.querySelector(location.hash);
-      if (target) setTimeout(() => target.scrollIntoView(), 50);
-    }
+    const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (target) setTimeout(() => target.scrollIntoView(), 50);
 
     try {
       const data = await BS.load('listings');

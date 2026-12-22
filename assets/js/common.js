@@ -101,6 +101,28 @@
     if (d.length === 9) d = '48' + d;
     return 'https://wa.me/' + d + (text ? '?text=' + encodeURIComponent(text) : '');
   };
+  // SMS z gotową treścią („?&body=” rozumieją i iPhone, i Android)
+  BS.smsLink = function (num, text) {
+    let d = BS.digits(num);
+    if (/^\d{9}$/.test(d)) d = '+48' + d;
+    return d ? 'sms:' + d + '?&body=' + encodeURIComponent(text || '') : '';
+  };
+  // Pamięć przeglądarki bywa zablokowana (tryb prywatny, ustawienia) – strona ma wtedy działać dalej
+  const safeStore = area => ({
+    get(k) { try { return window[area].getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { window[area].setItem(k, v); } catch (e) { /* bez zapisu */ } }
+  });
+  BS.store = safeStore('localStorage');
+  BS.session = safeStore('sessionStorage');
+  BS.sleep = ms => new Promise(r => setTimeout(r, ms));
+  // fetch z limitem czasu, żeby przy słabym zasięgu nic nie wisiało w nieskończoność
+  BS.request = function (url, opts, ms, read) {
+    const ctl = window.AbortController ? new AbortController() : null;
+    const timer = setTimeout(() => ctl && ctl.abort(), ms || 12000);
+    return fetch(url, Object.assign({}, opts, ctl ? { signal: ctl.signal } : null))
+      .then(r => (read ? read(r) : r))
+      .then(v => { clearTimeout(timer); return v; }, e => { clearTimeout(timer); throw e; });
+  };
   BS.storageLabel = function (gb) {
     const n = Number(gb);
     if (!n) return String(gb);
@@ -128,14 +150,26 @@
     if (cache[name]) return cache[name];
     cache[name] = (async () => {
       if (BS.isPreview) {
-        const draft = localStorage.getItem('bs_preview_' + name);
+        const draft = BS.store.get('bs_preview_' + name);
         if (draft) {
           try { const d = JSON.parse(draft); showPreviewFlag(); return d; } catch (e) { /* zwykłe dane */ }
         }
       }
-      const res = await fetch('data/' + name + '.json', { cache: 'no-cache' });
-      if (!res.ok) throw new Error('Nie udało się wczytać danych: ' + name);
-      return res.json();
+      // Dwie próby po świeże dane, a gdy sieć zawiedzie – kopia, którą przeglądarka ma jeszcze w pamięci podręcznej
+      let last;
+      for (const mode of ['no-cache', 'no-cache', 'force-cache']) {
+        try {
+          return await BS.request('data/' + name + '.json', { cache: mode }, 10000, res => {
+            if (!res.ok) throw new Error('Nie udało się wczytać danych: ' + name);
+            return res.json();
+          });
+        } catch (e) {
+          last = e;
+          await BS.sleep(400);
+        }
+      }
+      delete cache[name];
+      throw last;
     })();
     return cache[name];
   };
@@ -219,6 +253,7 @@
     if (!ph) return;
     const page = document.body.dataset.page || '';
     ph.outerHTML =
+      '<a class="skip" href="#main">Przejdź do treści</a>' +
       '<div id="announce"></div>' +
       '<header class="site-header" id="siteHeader"><div class="container">' +
         '<a class="brand" href="index.html"><img src="assets/img/logo.svg" alt="" data-logo><span data-brand>BanSwap Team</span></a>' +
@@ -233,14 +268,18 @@
 
     const header = document.getElementById('siteHeader');
     const burger = header.querySelector('.burger');
-    burger.addEventListener('click', () => {
-      const open = document.body.classList.toggle('menu-open');
+    const menu = open => {
+      document.body.classList.toggle('menu-open', open);
       burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      burger.setAttribute('aria-label', open ? 'Zamknij menu' : 'Otwórz menu');
+    };
+    burger.addEventListener('click', () => menu(!document.body.classList.contains('menu-open')));
+    header.querySelectorAll('.nav a').forEach(a => a.addEventListener('click', () => menu(false)));
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !document.body.classList.contains('menu-open')) return;
+      menu(false);
+      burger.focus();
     });
-    header.querySelectorAll('.nav a').forEach(a => a.addEventListener('click', () => {
-      document.body.classList.remove('menu-open');
-      burger.setAttribute('aria-expanded', 'false');
-    }));
     const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -258,13 +297,13 @@
     const box = document.getElementById('announce');
     if (!box || !a.enabled || !a.text) return;
     const key = 'bs_announce_closed_' + a.text.length + '_' + a.text.slice(0, 20);
-    if (sessionStorage.getItem(key)) return;
+    if (BS.session.get(key)) return;
     const link = BS.safeUrl(a.link) || (a.link && !/:/.test(a.link) ? a.link : '');
     box.outerHTML = '<div class="announce" id="announce">' +
       (link ? '<a href="' + BS.esc(link) + '">' + BS.esc(a.text) + '</a>' : BS.esc(a.text)) +
       '<button class="announce-close" type="button" aria-label="Zamknij">×</button></div>';
     document.querySelector('#announce .announce-close').addEventListener('click', () => {
-      sessionStorage.setItem(key, '1');
+      BS.session.set(key, '1');
       document.getElementById('announce').remove();
     });
   }
@@ -311,7 +350,9 @@
           (!social.length && !markets.length ? '<li><a href="ogloszenia.html">Telefony na sprzedaż</a></li>' : '') +
         '</ul></div>' +
       '</div>' +
-      '<div class="footer-bottom"><span id="copy">© ' + new Date().getFullYear() + ' ' + BS.esc(name) + '</span><span>Wszystkie wyceny mają charakter orientacyjny.</span></div>' +
+      '<div class="footer-bottom"><span id="copy">© ' + new Date().getFullYear() + ' ' + BS.esc(name) + '</span>' +
+        '<span class="footer-legal"><a href="regulamin.html">Regulamin</a><a href="polityka-prywatnosci.html">Polityka prywatności</a></span>' +
+        '<span>Wszystkie wyceny mają charakter orientacyjny.</span></div>' +
     '</div></footer>';
 
     // Ukryte wejście do panelu: 5 kliknięć w © w ciągu 4 sekund
@@ -340,6 +381,13 @@
     a.setAttribute('aria-label', aria);
     a.innerHTML = BS.icon(ic) + '<span>' + BS.esc(label) + '</span>';
     document.body.appendChild(a);
+    // Na telefonie przycisk siedzi w dolnym pasku wyceny, żeby nie zasłaniał formularza
+    const bar = document.getElementById('mobileBar');
+    if (bar) {
+      const b = a.cloneNode(true);
+      b.className = 'bar-call';
+      bar.appendChild(b);
+    }
   }
 
   /* ---------- Animacje przy przewijaniu ---------- */
@@ -355,6 +403,14 @@
     els.forEach(e => io.observe(e));
   };
 
+  // Komunikat, gdy danych nie da się wczytać (np. brak internetu)
+  BS.loadError = function (box, title) {
+    box.innerHTML = '<div class="empty"><div class="icon-box">' + BS.icon('bolt') + '</div><h3>' + BS.esc(title) + '</h3>' +
+      '<p>Sprawdź połączenie z internetem i spróbuj jeszcze raz.</p>' +
+      '<div class="hero-actions"><button class="btn" type="button" data-reload>Odśwież stronę</button></div></div>';
+    box.querySelector('[data-reload]').addEventListener('click', () => location.reload());
+  };
+
   /* ---------- Start ---------- */
   // Panel admina korzysta tylko z narzędzi powyżej
   if (document.body && document.body.hasAttribute('data-admin')) return;
@@ -363,7 +419,7 @@
 
   BS.ready = BS.load('site').catch(err => {
     console.error(err);
-    return { brand: { name: 'BanSwap Team' } };
+    return { brand: { name: 'BanSwap Team' }, failed: true };
   }).then(site => {
     BS.site = site;
     const boot = () => {

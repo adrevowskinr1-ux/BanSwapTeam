@@ -11,6 +11,7 @@ https://adrevowskinr1-ux.github.io/BanSwapTeam/
 | `wycena.html` | Kalkulator wyceny (stary adres `kalkulator1.html` przekierowuje tutaj) |
 | `ogloszenia.html` | Lista telefonów na sprzedaż |
 | `ogloszenie.html?id=…` | Pojedyncze ogłoszenie z przyciskiem „Kup na OLX / Allegro Lokalnie” |
+| `regulamin.html`, `polityka-prywatnosci.html` | Dokumenty, treść z `data/legal.json` (edycja: panel → Treść strony) |
 | `admin/` | Ukryty panel admina (nie jest podlinkowany na stronie) |
 
 ## Panel admina
@@ -26,9 +27,14 @@ W panelu można:
   (np. statystyki OLX: Model, Pamięć, Mediana, Liczba), z podglądem zmian, ustawieniem procentu mediany
   i automatycznym pomijaniem podejrzanych cen; pod każdą ceną modelu widać medianę z OLX,
 - sprawdzić i wyrównać ceny (większa pamięć droższa, nowszy i lepszy model nie tańszy),
-- edytować teksty strony, FAQ, dane kontaktowe, linki do profili i pasek z promocją,
+- edytować teksty strony, FAQ, regulamin, politykę prywatności, dane właściciela i kontakt, linki do profili i pasek z promocją,
 - ustawić webhook Discorda, na który przychodzą zgłoszenia z kalkulatora (Kontakt i linki),
-- oglądać podgląd zmian przed publikacją.
+- oglądać podgląd zmian przed publikacją,
+- sprawdzić „Stan strony” na pulpicie: czy dochodzą zgłoszenia, czy skan jest świeży, czy linki do ogłoszeń żyją,
+- cofnąć zmiany: Ustawienia → Cofnij zmiany wczytuje wcześniejszą wersję cen, tekstów albo dokumentów.
+
+Przed zapisaniem cen panel ostrzega, gdy coś wygląda na literówkę: zmiana o ponad 40% albo cena skupu
+nie niższa niż typowa cena na rynku.
 
 ### Jak to działa
 
@@ -77,8 +83,37 @@ też inne narzędzia. Wtyczka *OLX iPhone Deal Analyzer* bierze z niego mediany,
 sprawdzić, zostają jego ceny z poprzedniego skanu (z datą). Ręcznie, w zakładce Actions na GitHubie, można też
 uruchomić skan tylko wybranych modeli albo w trybie testowym.
 
-GitHub wyłącza zaplanowane workflow w repozytoriach bez aktywności przez 60 dni. Gdyby codzienny skan przestał się
-robić, wystarczy kliknąć „Skanuj teraz” albo włączyć go ponownie w zakładce Actions.
+GitHub wyłącza zaplanowane workflow w repozytoriach bez aktywności przez 60 dni. Codzienne skany i kontrola strony
+temu zapobiegają, a gdyby mimo to się wyłączyły, na pulpicie panelu pojawi się przycisk „Włącz”.
+
+Skan rozpoznaje też przyszłe modele (iPhone 19, 20 itd., także Air, Fold i Ultra). Wystarczy dodać model w kalkulatorze
+pod taką nazwą, jaką ma w filtrach OLX.
+
+### Codzienna kontrola strony
+
+Workflow `.github/workflows/site-check.yml` uruchamia raz dziennie skrypt `.github/scripts/site_check.py`, który sprawdza:
+
+- czy otwierają się wszystkie strony, ich pliki i dane i czy strona pokazuje ostatnio zapisane zmiany,
+- czy webhook Discorda działa (tylko go odczytuje, nic nie wysyła),
+- czy skan rynku nie jest starszy niż 3 dni,
+- czy ogłoszenia na OLX i Allegro Lokalnie są jeszcze aktywne (OLX zdejmuje je zwykle po 30 dniach),
+- czy strona nie zbliża się do limitu miejsca GitHuba.
+
+Problemy zapisuje w `data/health.json` (widać je na pulpicie panelu), a o nowych wysyła jedną wiadomość na kanał
+ze zgłoszeniami. Przy poważnym problemie zadanie kończy się błędem i GitHub wysyła e-mail do właściciela.
+Skrypt sprząta też niezapisane importy ogłoszeń starsze niż 3 dni.
+
+### Co trzeba robić samodzielnie
+
+- **Raz w roku nowy token GitHub.** Panel przypomina 30 dni wcześniej, jeśli wpiszesz datę ważności (Ustawienia).
+- **Ogłoszenia:** oznaczyć jako sprzedane albo wkleić nowy link, gdy kontrola zgłosi, że oferta wygasła.
+- **Zgłoszenia na Discordzie:** usuwać te starsze niż okres podany w polityce prywatności (domyślnie 12 miesięcy).
+- **Nowe iPhone'y:** dodać model w kalkulatorze po premierze.
+
+### Zmiana adresu strony
+
+Adres jest wpisany w kilku miejscach: `<link rel="canonical">` i znaczniki `og:` w plikach `*.html`, `sitemap.xml`, `robots.txt`, ten plik
+oraz stała `SITE_BASE` we wtyczce *Deal Analyzer*. Codzienna kontrola bierze go z `index.html`.
 
 ### Edycja plików lokalnie
 
@@ -94,7 +129,9 @@ assets/js/*.js         skrypty poszczególnych stron
 data/site.json         treści strony, kontakt, linki
 data/calculator.json   modele, ceny i opcje kalkulatora
 data/listings.json     ogłoszenia
+data/legal.json        regulamin, polityka prywatności i dane właściciela
 data/market.json       mediany cen z ostatniego skanu OLX
+data/health.json       wynik codziennej kontroli strony
 uploads/               zdjęcia wgrane z panelu
 admin/                 panel admina
 ```

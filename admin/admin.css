@@ -371,3 +371,27 @@ details.panel > .pbody{padding:0 24px 24px}
 .opt-prev > summary::-webkit-details-marker{display:none}
 .opt-prev > summary svg{width:16px;height:16px}
 .bat-table td b.pos{color:var(--green)}
+
+/* ---------- Stan strony, historia, ostrzeżenia ---------- */
+.health{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.health li{display:flex;align-items:center;gap:13px;padding:13px 15px;border-radius:15px;background:rgba(0,0,0,.2);border:1px solid var(--border)}
+.health li>div{flex:1;min-width:0}
+.health b{display:block;font-size:14.5px}
+.health small{display:block;color:var(--muted);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.health .d{width:10px;height:10px;border-radius:50%;flex:none;background:var(--muted-2)}
+.health .ok .d{background:var(--green)}
+.health .warn .d{background:var(--amber)}
+.health .bad .d{background:var(--red)}
+.health .bad{border-color:rgba(248,113,113,.45)}
+.health .btn{flex:none}
+.health-sum{display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px}
+.health-sum .pos{color:var(--green)}
+.health-sum .neg{color:var(--red)}
+.odd-list{margin:0 0 18px;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;color:#cbd5e1}
+.hist li{align-items:center}
+.hist li span small{display:block}
+.hist .pos{color:var(--green)}
+.linkish{text-decoration:none}
+@media (max-width:1000px){.health{grid-template-columns:1fr}}
+/* Poniżej 16 px iPhone sam powiększa stronę po dotknięciu pola */
+@media (max-width:900px),(pointer:coarse){.input,.select,.textarea,.field .input,.field .select,.field .textarea,.opt-table .input,.opt-table .select,.prices .add-size,.row-actions .status-sel{font-size:16px}}

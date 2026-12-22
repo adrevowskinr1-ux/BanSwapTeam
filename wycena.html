@@ -6,6 +6,7 @@
 <title>Wycena telefonu | BanSwap Team</title>
 <meta name="description" content="Sprawdź w minutę, ile zapłacimy za Twojego iPhone'a lub telefon z Androidem. Wycena online bez zobowiązań.">
 <meta name="theme-color" content="#05070d">
+<link rel="canonical" href="https://adrevowskinr1-ux.github.io/BanSwapTeam/wycena.html">
 <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Wycena telefonu online | BanSwap Team">
@@ -19,14 +20,14 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/css/style.css?v=20261220e">
+<link rel="stylesheet" href="assets/css/style.css?v=20261222d">
 </head>
 <body data-page="calc" class="calc-page">
 <div class="bg-glow" aria-hidden="true"></div>
 <div id="header"></div>
-<script src="assets/js/common.js?v=20261220e"></script>
+<script src="assets/js/common.js?v=20261222d"></script>
 
-<main>
+<main id="main">
   <div class="container">
     <div class="calc-head">
       <span class="eyebrow"><span class="dot"></span><span id="cBadge">Wycena online</span></span>
@@ -41,7 +42,8 @@
         <div class="skeleton" style="height:220px"></div>
       </form>
 
-      <aside class="summary" id="summary" aria-live="polite">
+      <aside class="summary" id="summary" aria-label="Podsumowanie wyceny">
+        <span class="sr-only" id="sLive" role="status"></span>
         <div class="summary-top">
           <img src="assets/img/iphone-15-pro.webp" alt="" width="110" height="140">
           <div class="summary-device" id="sDevice">Wybierz model</div>
@@ -55,15 +57,18 @@
 
           <div class="contact-form hidden" id="formBox">
             <div class="ref"><span>Numer wyceny</span><b id="refNo">BS-000000</b></div>
-            <h3>Zostaw kontakt, odezwiemy się</h3>
+            <h3 id="formTitle">Zostaw kontakt, odezwiemy się</h3>
             <form id="leadForm" novalidate>
               <div class="field"><label for="fName">Imię *</label><input class="input" id="fName" name="name" autocomplete="given-name" required></div>
-              <div class="field"><label for="fPhone">Telefon</label><input class="input" id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="np. 500 600 700"></div>
-              <div class="field"><label for="fEmail">E-mail</label><input class="input" id="fEmail" name="email" type="email" autocomplete="email"></div>
+              <div class="field"><label for="fPhone">Telefon</label><input class="input" id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="np. 500 600 700" aria-describedby="fNeed"></div>
+              <div class="field"><label for="fEmail">E-mail</label><input class="input" id="fEmail" name="email" type="email" autocomplete="email" aria-describedby="fNeed">
+                <small class="form-tip" id="fNeed">Wystarczy telefon albo e-mail.</small></div>
               <div class="field"><label for="fMsg">Dodatkowe informacje</label><textarea class="textarea" id="fMsg" name="message" rows="3" placeholder="Np. kolor, miasto, preferowany kontakt"></textarea></div>
+              <div class="trap" aria-hidden="true"><label for="fExtra">Zostaw puste</label><input id="fExtra" name="bs_extra" tabindex="-1" autocomplete="off"></div>
               <button class="btn btn-block" type="submit" id="sendBtn">Wyślij zgłoszenie</button>
+              <p class="form-tip form-legal">Danych użyjemy tylko po to, żeby odpowiedzieć na zgłoszenie. Szczegóły: <a href="polityka-prywatnosci.html" target="_blank" rel="noopener">polityka prywatności</a>.</p>
             </form>
-            <div id="formMsg"></div>
+            <div id="formMsg" role="alert"></div>
             <div class="alt-contact" id="altContact"></div>
           </div>
         </div>
@@ -74,10 +79,10 @@
 
 <div class="mobile-bar" id="mobileBar">
   <div><small>Szacowana wartość</small><b id="mbPrice">—</b></div>
-  <a class="btn btn-sm" href="#summary">Podsumowanie</a>
+  <a class="btn" href="#summary">Dalej</a>
 </div>
 
 <div id="footer"></div>
-<script src="assets/js/calculator.js?v=20261220e"></script>
+<script src="assets/js/calculator.js?v=20261222d"></script>
 </body>
 </html>

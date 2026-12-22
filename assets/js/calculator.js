@@ -5,8 +5,11 @@
   const $ = s => document.querySelector(s);
 
   let C, site, models = [], brands = [];
-  const state = { brand: '', model: '', storage: '', battery: 90, groups: {} };
-  let lastPrice = 0, ref = '', formOpenedAt = 0;
+  // Ostatnia pozycja na liście modeli: telefon spoza cennika, wyceniany ręcznie
+  const OTHER = '__inny';
+  const OTHER_SIZES = ['32', '64', '128', '256', '512', '1024', '2048'];
+  const state = { brand: '', model: '', storage: '', battery: 90, groups: {}, otherName: '', otherSize: '' };
+  let lastPrice = 0, ref = '', formOpenedAt = 0, sending = false, lastSent = 0;
 
   // Zmiana ceny: stała kwota albo procent ceny bazowej (opcjonalnie z limitami min/max w zł)
   function amount(base, v, unit, lim) {
@@ -24,6 +27,7 @@
   }
 
   function currentModel() { return models.find(m => m.id === state.model); }
+  const isOther = () => state.model === OTHER;
 
   /* ---------- Obliczenia ---------- */
   function compute() {
@@ -59,8 +63,8 @@
   }
 
   /* ---------- Renderowanie formularza ---------- */
-  function card(n, title, body, right) {
-    return '<section class="calc-card"><div class="calc-card-head"><span class="n">' + n + '</span><h2>' + esc(title) + '</h2>' +
+  function card(n, title, body, right, id) {
+    return '<section class="calc-card"' + (id ? ' id="' + id + '"' : '') + '><div class="calc-card-head"><span class="n">' + n + '</span><h2>' + esc(title) + '</h2>' +
       (right ? '<div class="right">' + right + '</div>' : '') + '</div>' + body + '</section>';
   }
 
@@ -73,18 +77,31 @@
     return card(n, 'Wybierz urządzenie',
       brandPills +
       '<div class="field"><label for="model">Model</label><select class="select" id="model"></select></div>' +
-      '<div class="field" style="margin-bottom:0"><span class="label">Pamięć</span><div class="pills" id="storagePills"></div></div>' +
-      '<p class="muted" style="font-size:13.5px;margin-top:14px">Nie ma Twojego modelu? <a href="index.html#kontakt">Napisz do nas</a>, wycenimy go indywidualnie.</p>');
+      '<div id="listedBox"><div class="field" style="margin-bottom:0"><span class="label">Pamięć</span><div class="pills" id="storagePills"></div></div>' +
+        '<p class="calc-tip">Nie ma Twojego modelu? <button class="linkish" type="button" id="pickOther">Zgłoś inny telefon</button></p></div>' +
+      '<div class="two-col hidden" id="otherBox">' +
+        '<div class="field"><label for="otherName">Marka i model</label><input class="input" id="otherName" maxlength="80" autocomplete="off" placeholder="np. Samsung Galaxy S23"></div>' +
+        '<div class="field"><label for="otherSize">Pamięć</label><select class="select" id="otherSize"><option value="">Nie wiem</option>' +
+          OTHER_SIZES.map(s => '<option value="' + s + '">' + esc(BS.storageLabel(s)) + '</option>').join('') + '</select></div>' +
+        '<p class="calc-tip span-2">Zaznacz stan telefonu i wyślij zgłoszenie. Odpowiemy z ceną.</p>' +
+      '</div>');
   }
 
   function fillModels() {
     const list = models.filter(m => !state.brand || m.brand === state.brand);
-    if (!list.find(m => m.id === state.model)) state.model = list[0] ? list[0].id : '';
-    $('#model').innerHTML = list.map(m => '<option value="' + esc(m.id) + '"' + (m.id === state.model ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
+    if (!isOther() && !list.find(m => m.id === state.model)) state.model = list[0] ? list[0].id : OTHER;
+    $('#model').innerHTML = list.map(m => '<option value="' + esc(m.id) + '"' + (m.id === state.model ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') +
+      '<option value="' + OTHER + '"' + (isOther() ? ' selected' : '') + '>Inny telefon (wpiszesz model)</option>';
     fillStorage();
   }
 
   function fillStorage() {
+    // Telefon spoza listy: zamiast pamięci i baterii (na Androidzie jej nie widać) klient wpisuje model
+    $('#listedBox').classList.toggle('hidden', isOther());
+    $('#otherBox').classList.toggle('hidden', !isOther());
+    const bat = $('#batteryCard');
+    if (bat) bat.classList.toggle('hidden', isOther());
+    document.querySelectorAll('#steps .calc-card:not(.hidden) .n').forEach((el, i) => { el.textContent = i + 1; });
     const m = currentModel();
     const sizes = m ? Object.keys(m.prices || {}).sort((a, b) => Number(a) - Number(b)) : [];
     if (!sizes.includes(state.storage)) state.storage = sizes[0] || '';
@@ -98,7 +115,7 @@
       '<div class="range-wrap"><input type="range" id="battery" min="' + (Number(b.min) || 50) + '" max="100" step="1" value="' + state.battery + '" aria-label="Kondycja baterii w procentach">' +
       '<div class="range-val" id="batteryVal">' + state.battery + '%</div></div>' +
       '<div class="range-hint" id="batteryHint"></div>' +
-      '<p class="muted" style="font-size:13.5px;margin-top:6px">Sprawdzisz to w: Ustawienia → Bateria → Kondycja baterii.</p>');
+      '<p class="calc-tip" style="margin-top:6px">Sprawdzisz to w: Ustawienia → Bateria → Kondycja baterii.</p>', '', 'batteryCard');
   }
 
   function groupCard(n, g) {
@@ -192,7 +209,8 @@
   function updateSummary() {
     const m = currentModel();
     const r = compute();
-    $('#sDevice').textContent = m ? m.name + (state.storage ? ' · ' + BS.storageLabel(state.storage) : '') : 'Wybierz model';
+    $('#sDevice').textContent = isOther() ? (state.otherName ? deviceName() : 'Wpisz markę i model')
+      : m ? m.name + (state.storage ? ' · ' + BS.storageLabel(state.storage) : '') : 'Wybierz model';
     const priceEl = $('#sPrice');
     if (r.na) {
       priceEl.classList.add('na');
@@ -201,12 +219,14 @@
       $('#mbPrice').textContent = 'Indywidualna';
       $('#sBreak').innerHTML = '';
       lastPrice = 0;
+      announce(priceEl.textContent);
     } else {
       priceEl.classList.remove('na');
       if (lastPrice && lastPrice !== r.total && !matchMedia('(prefers-reduced-motion: reduce)').matches) animatePrice(priceEl, lastPrice, r.total);
       else { priceEl._anim = (priceEl._anim || 0) + 1; priceEl.textContent = BS.price(r.total, r.cur); }
       lastPrice = r.total;
       $('#mbPrice').textContent = BS.price(r.total, r.cur);
+      announce('Szacowana wartość: ' + BS.price(r.total, r.cur));
       $('#sBreak').innerHTML =
         '<li><span>Cena bazowa</span><b>' + BS.price(r.base, r.cur) + '</b></li>' +
         r.lines.filter(l => l.value).map(l => '<li><span>' + esc(l.label) + '</span><b class="' + (l.value > 0 ? 'pos' : 'neg') + '">' + esc(signed(l.value, r.cur)) + '</b></li>').join('') +
@@ -214,6 +234,13 @@
     }
     updateBattery();
     updateImpacts();
+  }
+
+  // Czytniki ekranu dostają tylko gotową cenę, a nie każdy krok animacji
+  let liveTimer = 0;
+  function announce(text) {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => { const el = $('#sLive'); if (el && el.textContent !== text) el.textContent = text; }, 700);
   }
 
   // Co klient zaznaczył: [{ title, value, single }]
@@ -237,6 +264,7 @@
     return out;
   }
   function deviceName() {
+    if (isOther()) return (state.otherName || 'Inny telefon') + (state.otherSize ? ' ' + BS.storageLabel(state.otherSize) : '');
     const m = currentModel();
     return (m ? m.name : '-') + (state.storage ? ' ' + BS.storageLabel(state.storage) : '');
   }
@@ -245,26 +273,50 @@
     return r.na ? 'wycena indywidualna' : BS.price(r.total, r.cur).replace(/\u00a0/g, ' ');
   }
 
-  function summaryText() {
-    const lines = ['Numer wyceny: ' + ref, 'Urządzenie: ' + deviceName()];
-    if (C.battery && C.battery.enabled) lines.push('Bateria: ' + state.battery + '%');
+  const hasBattery = () => C.battery && C.battery.enabled && !isOther();
+  const today = () => new Date().toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  function summaryText(k) {
+    const lines = ['Numer wyceny: ' + ref + ' z dnia ' + today(), 'Urządzenie: ' + deviceName()];
+    if (hasBattery()) lines.push('Bateria: ' + state.battery + '%');
     selections().forEach(x => lines.push(x.title + ': ' + x.value.replace(/\n/g, '\n  ')));
     lines.push('Szacowana wartość: ' + priceText());
+    if (k && (k.name || k.phone || k.email || k.msg)) {
+      lines.push('', 'Kontakt:');
+      if (k.name) lines.push('Imię: ' + k.name);
+      if (k.phone) lines.push('Telefon: ' + k.phone);
+      if (k.email) lines.push('E-mail: ' + k.email);
+      if (k.msg) lines.push('Wiadomość: ' + k.msg);
+    }
     return lines.join('\n');
+  }
+  // To samo w jednym krótkim SMS-ie
+  function smsText(k) {
+    const parts = [deviceName()];
+    if (hasBattery()) parts.push('bateria ' + state.battery + '%');
+    selections().forEach(x => { if (x.value !== 'nie' && x.value !== 'brak') parts.push(x.title.toLowerCase() + ': ' + x.value.replace(/\n/g, ', ')); });
+    parts.push(priceText());
+    return 'Dzień dobry, chcę sprzedać telefon. Wycena ' + ref + ' (' + today() + '): ' + parts.join('; ') + '.' +
+      (k && k.name ? ' ' + k.name : '') + (k && k.email ? ', ' + k.email : '') + (k && k.msg ? '. ' + k.msg : '');
+  }
+  function formData() {
+    const v = id => $(id).value.trim();
+    return { name: v('#fName'), phone: v('#fPhone'), email: v('#fEmail'), msg: v('#fMsg') };
   }
 
   // Wiadomość na Discorda (webhook)
   function discordPayload(k) {
+    // Znaki formatowania Discorda pokazujemy dosłownie, żeby nikt nie wkleił ukrytego linku
     const cut = (v, n) => {
       v = String(v == null ? '' : v).trim();
-      return !v ? '—' : v.length > n ? v.slice(0, n - 1) + '…' : v;
+      return !v ? '—' : (v.length > n ? v.slice(0, n - 1) + '…' : v).replace(/([\\*_~`|>[\]])/g, '\\$1');
     };
     const device = deviceName(), price = priceText();
     const fields = [
       { name: 'Wycena', value: cut(price, 100), inline: true },
       { name: 'Numer wyceny', value: cut(ref, 50), inline: true }
     ];
-    if (C.battery && C.battery.enabled) fields.push({ name: 'Bateria', value: state.battery + '%', inline: true });
+    if (hasBattery()) fields.push({ name: 'Bateria', value: state.battery + '%', inline: true });
     selections().forEach(x => fields.push({ name: cut(x.title, 200), value: cut(x.value, 900), inline: x.single }));
     fields.push(
       { name: 'Imię', value: cut(k.name, 200), inline: true },
@@ -286,13 +338,119 @@
     };
   }
 
+  /* ---------- Wysyłanie zgłoszenia ---------- */
+  // Przy chwilowym błędzie albo ograniczeniu po stronie serwera próbujemy jeszcze dwa razy
+  async function post(url, payload) {
+    const body = JSON.stringify(payload), start = Date.now();
+    for (let i = 0; i < 3; i++) {
+      let wait = 1500 * (i + 1);
+      try {
+        const res = await BS.request(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body
+        }, 12000);
+        if (res.ok) return true;
+        if (res.status === 429) {
+          const d = await res.json().catch(() => ({}));
+          wait = Math.min(8000, (Number(d.retry_after) || 2) * 1000 + 300);
+        } else if (res.status < 500) return false; // np. usunięty webhook, ponawianie nic nie da
+      } catch (e) { /* brak zasięgu albo przekroczony czas */ }
+      // Klient nie czeka w nieskończoność, a po długiej ciszy zgłoszenie mogło już dojść, więc go nie powtarzamy
+      if (i === 2 || Date.now() - start > 11000) break;
+      await BS.sleep(wait);
+    }
+    return false;
+  }
+
+  async function deliver(k) {
+    // Dane kontaktowe mogły się nie wczytać przy słabym zasięgu – ostatnia próba przed wysłaniem
+    if (site.failed) { try { site = await BS.load('site'); renderAlt(); } catch (e) { return false; } }
+    const c = site.contact || {};
+    const hook = BS.discordHook(c.discordHook), endpoint = BS.safeUrl(c.formEndpoint);
+    const jobs = [];
+    if (!hook && !endpoint) return null; // zgłoszenie wysyła sam klient: SMS-em albo e-mailem
+    if (hook) jobs.push(post(hook + '?wait=true', discordPayload(k)));
+    if (endpoint) jobs.push(post(endpoint, { _subject: 'Wycena ' + ref, ref, name: k.name, phone: k.phone, email: k.email, message: summaryText(k) }));
+    return (await Promise.all(jobs)).some(Boolean);
+  }
+
+  function setSending(on) {
+    const btn = $('#sendBtn');
+    sending = on;
+    btn.disabled = on;
+    btn.textContent = on ? 'Wysyłanie…' : 'Wyślij zgłoszenie';
+  }
+
+  function sentOk() {
+    lastSent = Date.now();
+    BS.store.set('bs_lead_ts', String(lastSent));
+    $('#leadForm').classList.add('hidden');
+    $('#altContact').classList.add('hidden');
+    $('#formTitle').textContent = 'Zgłoszenie wysłane';
+    showMsg('ok', 'Dziękujemy! Mamy Twoje zgłoszenie ' + ref + ' i odezwiemy się najszybciej, jak to możliwe.');
+    const again = document.createElement('button');
+    again.className = 'btn btn-ghost btn-block';
+    again.type = 'button';
+    again.style.marginTop = '12px';
+    again.textContent = 'Wyceń kolejny telefon';
+    again.addEventListener('click', () => location.reload());
+    $('#formMsg').appendChild(again);
+  }
+
+  // Nigdy nie udajemy, że zgłoszenie poszło: klient dostaje gotową wiadomość do wysłania inną drogą
+  function sendFailed(byHand) {
+    const c = site.contact || {};
+    const ways = [c.phone && 'SMS-em', c.email && 'e-mailem'].filter(Boolean).join(' albo ');
+    const how = ways ? 'Wyślij je ' + ways + ', treść jest już gotowa.' : 'Spróbuj jeszcze raz za chwilę.';
+    showMsg(byHand ? 'ok' : 'err', byHand ? 'Jeszcze jeden krok. ' + how.replace('Wyślij je', 'Wyślij zgłoszenie') : 'Nie udało się wysłać zgłoszenia. ' + how);
+    renderAlt(true);
+  }
+
+  async function submitLead() {
+    if (sending) return;
+    const k = formData();
+    if (isOther() && !state.otherName) { askOther(); return; }
+    if (!k.name) return showMsg('err', 'Podaj swoje imię.', '#fName');
+    if (!k.phone && !k.email) return showMsg('err', 'Podaj telefon lub e-mail, żebyśmy mogli się odezwać.', '#fPhone');
+    if (k.phone && k.phone.replace(/\D/g, '').length < 9) return showMsg('err', 'Numer telefonu jest za krótki, powinien mieć 9 cyfr.', '#fPhone');
+    if (k.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(k.email)) return showMsg('err', 'Adres e-mail wygląda na niepoprawny.', '#fEmail');
+    const last = Math.max(lastSent, Number(BS.store.get('bs_lead_ts')) || 0);
+    if (Date.now() - last < 60000 && Date.now() >= last) return showMsg('err', 'Zgłoszenie zostało już wysłane. Jeśli chcesz wysłać kolejne, spróbuj za minutę.');
+    showMsg();
+    setSending(true);
+    let ok = false;
+    try {
+      // Pole-pułapka jest niewidoczne, wypełniają je tylko boty; one też zwykle wysyłają formularz od razu
+      if (!$('#fExtra').value) {
+        await BS.sleep(Math.max(0, 2500 - (Date.now() - formOpenedAt)));
+        ok = await deliver(k);
+      }
+    } catch (e) { console.error(e); }
+    setSending(false);
+    if (ok) sentOk(); else sendFailed(ok === null);
+  }
+
+  function askOther() {
+    const f = $('#otherName');
+    f.setAttribute('aria-invalid', 'true');
+    BS.toast('Wpisz markę i model telefonu');
+    f.focus({ preventScroll: true });
+    f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
   /* ---------- Zdarzenia ---------- */
   function bind() {
     const steps = $('#steps');
+    $('#pickOther').addEventListener('click', () => {
+      state.model = $('#model').value = OTHER;
+      fillStorage();
+      updateSummary();
+      $('#otherName').focus();
+    });
     steps.addEventListener('change', e => {
       const t = e.target;
       if (t.name === 'brand') { state.brand = t.value; fillModels(); }
       else if (t.id === 'model') { state.model = t.value; fillStorage(); }
+      else if (t.id === 'otherSize') { state.otherSize = t.value; }
       else if (t.name === 'storage') { state.storage = t.value; }
       else if (t.name && t.name.startsWith('gate_')) {
         const id = t.name.slice(5);
@@ -309,10 +467,12 @@
     steps.addEventListener('input', e => {
       const t = e.target;
       if (t.id === 'battery') { state.battery = Number(t.value); updateSummary(); }
+      if (t.id === 'otherName') { state.otherName = t.value.trim(); t.removeAttribute('aria-invalid'); updateSummary(); }
       if (t.dataset.note) state.groups[t.dataset.note].note = t.value.trim();
     });
 
     $('#sellBtn').addEventListener('click', () => {
+      if (isOther() && !state.otherName) { askOther(); return; }
       ref = 'BS-' + Math.floor(100000 + Math.random() * 900000);
       $('#refNo').textContent = ref;
       formOpenedAt = Date.now();
@@ -322,96 +482,45 @@
       $('#fName').focus();
     });
 
-    $('#leadForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const name = $('#fName').value.trim();
-      const phone = $('#fPhone').value.trim();
-      const email = $('#fEmail').value.trim();
-      const msg = $('#fMsg').value.trim();
-      if (!name) return showMsg('err', 'Podaj swoje imię.');
-      if (!phone && !email) return showMsg('err', 'Podaj telefon lub e-mail, żebyśmy mogli się odezwać.');
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showMsg('err', 'Adres e-mail wygląda na niepoprawny.');
-
-      const text = summaryText() + '\n\nKontakt:\nImię: ' + name + (phone ? '\nTelefon: ' + phone : '') + (email ? '\nE-mail: ' + email : '') + (msg ? '\nWiadomość: ' + msg : '');
-      const c = (site && site.contact) || {};
-      const endpoint = BS.safeUrl(c.formEndpoint);
-      const hook = BS.discordHook(c.discordHook);
-      const btn = $('#sendBtn');
-      const done = () => {
-        localStorage.setItem('bs_lead_ts', String(Date.now()));
-        $('#leadForm').classList.add('hidden');
-        showMsg('ok', 'Dziękujemy! Zgłoszenie ' + ref + ' zostało wysłane. Odezwiemy się najszybciej, jak to możliwe.');
-      };
-
-      // Ochrona przed botami: człowiek nie wypełni formularza w mniej niż 3 sekundy
-      if (Date.now() - formOpenedAt < 3000) { done(); return; }
-      const last = Number(localStorage.getItem('bs_lead_ts')) || 0;
-      if (Date.now() - last < 60000) return showMsg('err', 'Zgłoszenie zostało już wysłane. Jeśli chcesz wysłać kolejne, spróbuj za minutę.');
-
-      if (hook || endpoint) {
-        btn.disabled = true;
-        btn.textContent = 'Wysyłanie…';
-        let ok = false;
-        if (hook) {
-          try {
-            const res = await fetch(hook + '?wait=true', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(discordPayload({ name, phone, email, msg }))
-            });
-            ok = res.ok;
-          } catch (err) { /* spróbuj innej drogi */ }
-        }
-        if (endpoint) {
-          try {
-            const res = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify({ _subject: 'Wycena ' + ref, ref, name, phone, email, message: text })
-            });
-            ok = ok || res.ok;
-          } catch (err) { /* obsłużone niżej */ }
-        }
-        btn.disabled = false;
-        btn.textContent = 'Wyślij zgłoszenie';
-        if (ok) { done(); return; }
-        showMsg('err', 'Nie udało się wysłać zgłoszenia. Skorzystaj z kontaktu poniżej i podaj numer wyceny ' + ref + '.');
-        return;
-      }
-      if (c.email) {
-        location.href = 'mailto:' + c.email + '?subject=' + encodeURIComponent('Wycena ' + ref) + '&body=' + encodeURIComponent(text);
-        showMsg('ok', 'Otworzyliśmy Twój program pocztowy z gotową wiadomością. Wystarczy ją wysłać.');
-        return;
-      }
-      copy(text);
-      showMsg('ok', 'Skopiowaliśmy podsumowanie wyceny. Wyślij je nam jedną z metod poniżej.');
-    });
+    $('#leadForm').addEventListener('submit', e => { e.preventDefault(); submitLead(); });
+    window.addEventListener('beforeunload', e => { if (sending) { e.preventDefault(); e.returnValue = ''; } });
   }
 
-  function showMsg(type, text) {
-    $('#formMsg').innerHTML = '<div class="form-msg ' + type + '">' + esc(text) + '</div>';
-    return false;
+  function showMsg(type, text, field) {
+    document.querySelectorAll('#leadForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    $('#formMsg').innerHTML = type ? '<div class="form-msg ' + type + '">' + esc(text) + '</div>' : '';
+    if (field) { $(field).setAttribute('aria-invalid', 'true'); $(field).focus(); }
   }
 
   function copy(text) {
+    const fail = () => BS.toast('Nie udało się skopiować');
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => BS.toast('Skopiowano wycenę'), () => {});
-    }
+      navigator.clipboard.writeText(text).then(() => BS.toast('Skopiowano wycenę'), fail);
+    } else fail();
   }
 
-  function renderAlt() {
-    const c = (site && site.contact) || {};
+  // Inne drogi kontaktu; treść wiadomości powstaje dopiero po kliknięciu, więc zawsze jest aktualna
+  function renderAlt(failed) {
+    const c = site.contact || {};
+    const btn = (key, ic, label, strong, ext) => '<a class="btn btn-sm' + (strong ? '' : ' btn-ghost') + '" data-way="' + key + '" href="#"' +
+      (ext ? ' target="_blank" rel="noopener"' : '') + '>' + icon(ic) + label + '</a>';
     const btns = [];
-    if (c.whatsapp) btns.push('<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" data-wa href="#">' + icon('chat') + 'WhatsApp</a>');
+    if (c.phone) btns.push(btn('sms', 'chat', 'Wyślij SMS', failed));
+    if (c.email) btns.push(btn('mail', 'mail', 'Wyślij e-mail', failed));
+    if (c.whatsapp) btns.push(btn('wa', 'chat', 'WhatsApp', false, true));
     if (BS.safeUrl(c.messenger)) btns.push('<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="' + esc(BS.safeUrl(c.messenger)) + '">' + icon('chat') + 'Messenger</a>');
     if (c.phone) btns.push('<a class="btn btn-sm btn-ghost" href="tel:' + esc(BS.digits(c.phone)) + '">' + icon('phone') + 'Zadzwoń</a>');
     btns.push('<button class="btn btn-sm btn-ghost" type="button" data-copy>Kopiuj wycenę</button>');
     const box = $('#altContact');
     box.innerHTML = btns.join('');
     box.onclick = e => {
-      if (e.target.closest('[data-copy]')) copy(summaryText());
-      const wa = e.target.closest('[data-wa]');
-      if (wa) wa.href = BS.waLink(c.whatsapp, 'Dzień dobry, chcę sprzedać telefon.\n\n' + summaryText());
+      if (e.target.closest('[data-copy]')) { copy(summaryText(formData())); return; }
+      const a = e.target.closest('[data-way]');
+      if (!a) return;
+      const k = formData();
+      a.href = a.dataset.way === 'sms' ? BS.smsLink(c.phone, smsText(k))
+        : a.dataset.way === 'wa' ? BS.waLink(c.whatsapp, 'Dzień dobry, chcę sprzedać telefon.\n\n' + summaryText(k))
+        : 'mailto:' + c.email + '?subject=' + encodeURIComponent('Wycena ' + ref) + '&body=' + encodeURIComponent(('Dzień dobry, chcę sprzedać telefon.\n\n' + summaryText(k)).replace(/\n/g, '\r\n'));
     };
   }
 
@@ -432,7 +541,7 @@
     const want = new URLSearchParams(location.search).get('model');
     const pre = models.find(m => m.id === want);
     state.brand = pre ? pre.brand : brands[0] || '';
-    state.model = pre ? pre.id : '';
+    state.model = pre ? pre.id : want === 'inny' ? OTHER : '';
     state.battery = Math.min(100, Math.max(Number(C.battery && C.battery.min) || 50, Number(C.battery && C.battery.default) || 90));
     (C.groups || []).forEach(g => {
       if (g.type === 'single') {
@@ -443,15 +552,13 @@
       }
     });
 
-    if (!models.length) {
-      $('#steps').innerHTML = '<div class="empty"><h3>Kalkulator jest chwilowo niedostępny</h3><p>Napisz do nas, a wycenimy telefon indywidualnie.</p></div>';
-      return;
-    }
     renderSteps();
     bind();
     updateSummary();
   }).catch(err => {
     console.error(err);
-    $('#steps').innerHTML = '<div class="empty"><h3>Nie udało się wczytać kalkulatora</h3><p>Odśwież stronę albo spróbuj za chwilę.</p></div>';
+    BS.loadError($('#steps'), 'Nie udało się wczytać kalkulatora');
+    $('#summary').classList.add('hidden');
+    $('#mobileBar').classList.add('hidden');
   });
 })();
