@@ -1,11 +1,11 @@
 {
   "owner": {
-    "name": "",
-    "address": "",
+    "name": "BanSwap - Adrian",
+    "address": "Łódź",
     "nip": ""
   },
-  "retentionMonths": 12,
-  "updated": "2026-12-22",
+  "retentionMonths": 1,
+  "updated": "2026-12-27",
   "terms": {
     "title": "Regulamin strony",
     "intro": "Zasady korzystania ze strony {nazwa}, kalkulatora wyceny i formularza zgłoszenia.",
