@@ -221,7 +221,7 @@
       "id": "iphone-15",
       "brand": "Apple",
       "name": "iPhone 15",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1280,
         "256": 1530,
@@ -232,7 +232,7 @@
       "id": "iphone-15-plus",
       "brand": "Apple",
       "name": "iPhone 15 Plus",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1420,
         "256": 1530,
@@ -243,7 +243,7 @@
       "id": "iphone-15-pro",
       "brand": "Apple",
       "name": "iPhone 15 Pro",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1780,
         "256": 1960,
@@ -255,7 +255,7 @@
       "id": "iphone-15-pro-max",
       "brand": "Apple",
       "name": "iPhone 15 Pro Max",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 2040,
         "512": 2210,
@@ -266,7 +266,7 @@
       "id": "iphone-16",
       "brand": "Apple",
       "name": "iPhone 16",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1790,
         "256": 1950,
@@ -277,7 +277,7 @@
       "id": "iphone-16-plus",
       "brand": "Apple",
       "name": "iPhone 16 Plus",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1960,
         "256": 2170,
@@ -288,7 +288,7 @@
       "id": "iphone-16-pro",
       "brand": "Apple",
       "name": "iPhone 16 Pro",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 2250,
         "256": 2550,
@@ -300,7 +300,7 @@
       "id": "iphone-16-pro-max",
       "brand": "Apple",
       "name": "iPhone 16 Pro Max",
-      "active": true,
+      "active": false,
       "prices": {
         "256": 2550,
         "512": 2980,
@@ -311,7 +311,7 @@
       "id": "iphone-16-e",
       "brand": "Apple",
       "name": "iPhone 16 e",
-      "active": true,
+      "active": false,
       "prices": {
         "128": 1640,
         "256": 1870
