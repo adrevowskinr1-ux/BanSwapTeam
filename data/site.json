@@ -41,20 +41,16 @@
   },
   "stats": [
     {
-      "value": "1000+",
+      "value": "100+",
       "label": "Urządzeń wycenionych"
     },
     {
-      "value": "500+",
+      "value": "Bądź jako Jeden z PIERWSZYCH!!!",
       "label": "Odkupionych telefonów"
     },
     {
       "value": "24h",
       "label": "Średni czas odpowiedzi"
-    },
-    {
-      "value": "Apple & Android",
-      "label": "Skup różnych marek"
     }
   ],
   "buy": {
@@ -65,11 +61,6 @@
         "icon": "smartphone",
         "title": "iPhone",
         "text": "Od starszych modeli po najnowsze generacje."
-      },
-      {
-        "icon": "android",
-        "title": "Android",
-        "text": "Samsung, Xiaomi, Google Pixel, OnePlus i inne."
       },
       {
         "icon": "wrench",
